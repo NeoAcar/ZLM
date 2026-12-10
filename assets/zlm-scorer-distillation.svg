@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 720" width="880" role="img" aria-label="Scorer distillation: 600K stratified documents labeled by Qwen3.5-9B, split into train, calibration and test, student trained and calibrated, then used to score 110.34M documents">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 1 L10 5 L0 9 z" style="fill:var(--ink)" />
+    </marker>
+  </defs>
+  <style>
+    svg { --page:#ffffff; --panel:#f1f3f5; --line:#d1d9e0; --inner:#ece6fb; --box:#ffffff; --ink:#1f2328; --attn:#4b5260;
+          --acc:#6d28d9; --mute:#59636e; }
+    @media (prefers-color-scheme: dark) {
+      svg { --page:#0d1117; --panel:#161b22; --line:#30363d; --inner:#241c3d; --box:#0d1117; --ink:#e6edf3; --attn:#6b7280;
+            --acc:#b69cff; --mute:#9198a1; }
+    }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; fill: var(--ink); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .h { font-size: 24px; font-weight: 700; }
+    .sub { font-size: 15px; fill: var(--mute); }
+    .t { font-size: 17px; font-weight: 700; }
+    .s { font-size: 14px; fill: var(--mute); }
+    .num { font-size: 22px; font-weight: 700; fill: var(--acc); }
+    .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+    .wire { stroke: var(--ink); stroke-width: 2; fill: none; }
+  </style>
+
+  <rect x="0.5" y="0.5" width="879" height="719" rx="12" fill="var(--page)" stroke="var(--line)" />
+  <text x="32" y="48" class="h">Distillation</text>
+  <text x="32" y="74" class="sub">A 9B teacher labels a small sample; a fast student learns its soft labels and scores the rest.</text>
+
+  <!-- row 1 -->
+  <rect x="32" y="100" width="240" height="80" rx="10" class="box" />
+  <text x="52" y="130" class="t">Cleaned corpus</text>
+  <text x="52" y="160" class="mono num">110.34M <tspan class="s" style="font-family:-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">docs</tspan></text>
+  <path d="M272 140 H318" class="wire" marker-end="url(#ah)" />
+  <rect x="320" y="100" width="240" height="80" rx="10" class="box" />
+  <text x="340" y="130" class="t">Stratified sample</text>
+  <text x="340" y="160" class="mono num">600K <tspan class="s" style="font-family:-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif">docs</tspan></text>
+  <path d="M560 140 H606" class="wire" marker-end="url(#ah)" />
+  <rect x="608" y="100" width="240" height="80" rx="10" style="fill:var(--attn);stroke:var(--ink);stroke-width:1.5" />
+  <text x="628" y="130" class="t" style="fill:#ffffff">Teacher</text>
+  <text x="628" y="158" style="font-size:15px;fill:#e6e8eb">Qwen3.5-9B (elephant-1)</text>
+
+  <!-- row 2: soft labels -->
+  <path d="M728 180 V218" class="wire" marker-end="url(#ah)" />
+  <rect x="32" y="220" width="816" height="72" rx="10" style="fill:var(--inner);stroke:var(--acc);stroke-width:1.5" />
+  <text x="52" y="262" class="t">Soft labels</text>
+  <text x="190" y="262" class="b" style="font-size:16px">quality <tspan class="s">6 levels</tspan>   ·   nsfw <tspan class="s">binary</tspan>   ·   genre <tspan class="s">10</tspan>   ·   topic <tspan class="s">15</tspan></text>
+
+  <!-- row 3: split -->
+  <path d="M192 292 V338" class="wire" marker-end="url(#ah)" />
+  <path d="M496 292 V338" class="wire" marker-end="url(#ah)" />
+  <path d="M744 292 V338" class="wire" marker-end="url(#ah)" />
+  <rect x="32" y="340" width="320" height="52" rx="10" class="box" />
+  <text x="52" y="373" class="mono num">560K <tspan class="t" style="font-family:-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;fill:var(--ink)">train</tspan></text>
+  <rect x="384" y="340" width="224" height="52" rx="10" class="box" />
+  <text x="404" y="373" class="mono num">20K <tspan class="t" style="font-family:-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;fill:var(--ink)">calibration</tspan></text>
+  <rect x="640" y="340" width="208" height="52" rx="10" class="box" />
+  <text x="660" y="373" class="mono num">20K <tspan class="t" style="font-family:-apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;fill:var(--ink)">test</tspan></text>
+
+  <!-- row 4 -->
+  <path d="M192 392 V438" class="wire" marker-end="url(#ah)" />
+  <path d="M496 392 V438" class="wire" marker-end="url(#ah)" />
+  <path d="M744 392 V438" class="wire" marker-end="url(#ah)" />
+  <rect x="32" y="440" width="320" height="100" rx="10" class="box" />
+  <text x="52" y="472" class="t">Student</text>
+  <text x="52" y="498" class="s">ModernBERT-TR, full fine-tune</text>
+  <text x="52" y="520" class="s">LP-FT + layer-wise LR decay</text>
+  <path d="M352 490 H382" class="wire" marker-end="url(#ah)" />
+  <rect x="384" y="440" width="224" height="100" rx="10" class="box" />
+  <text x="404" y="472" class="t">Calibration</text>
+  <text x="404" y="498" class="s">temperature + Platt</text>
+  <text x="404" y="520" class="s">fit with L-BFGS-B</text>
+  <path d="M608 490 H638" class="wire" marker-end="url(#ah)" />
+  <rect x="640" y="440" width="208" height="100" rx="10" class="box" />
+  <text x="660" y="472" class="t">Evaluation</text>
+  <text x="660" y="500" class="mono num" style="font-size:20px">ρ 0.937</text>
+  <text x="660" y="522" class="s">quality Spearman</text>
+
+  <!-- row 5 -->
+  <path d="M496 540 V598" class="wire" marker-end="url(#ah)" />
+  <rect x="32" y="600" width="816" height="88" rx="10" style="fill:var(--inner);stroke:var(--acc);stroke-width:2" />
+  <text x="52" y="634" class="t">Score the full corpus</text>
+  <text x="52" y="662" class="s">varlen flash attention, no padding</text>
+  <text x="828" y="636" text-anchor="end" class="mono num">110.34M docs</text>
+  <text x="828" y="662" text-anchor="end" class="s">at 6,520 docs/s</text>
+</svg>

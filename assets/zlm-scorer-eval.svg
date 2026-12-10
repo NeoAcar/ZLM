@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 628" width="880" role="img" aria-label="Scorer evaluation on 20,000 held-out documents: quality Spearman 0.937, NSFW accuracy 0.997, genre accuracy 0.931, topic accuracy 0.916">
+  <style>
+    svg { --bg:#ffffff; --line:#d1d9e0; --fg:#1f2328; --mute:#59636e; --acc:#6d28d9; --track:#eef0f3; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --line:#30363d; --fg:#e6edf3; --mute:#9198a1; --acc:#b69cff; --track:#1c2129; }
+    }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--fg); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .h { font-size: 24px; font-weight: 700; }
+    .sub { font-size: 15px; fill: var(--mute); }
+    .g { font-size: 18px; font-weight: 700; fill: var(--acc); }
+    .m { font-size: 15px; fill: var(--mute); }
+    .v { font-size: 16px; font-weight: 600; }
+    .ax { font-size: 13px; fill: var(--mute); }
+  </style>
+
+  <rect x="0.5" y="0.5" width="879" height="627" rx="12" fill="var(--bg)" stroke="var(--line)" />
+  <text x="32" y="48" class="h">Held-out evaluation</text>
+  <text x="32" y="74" class="sub">20,000 test documents, calibrated outputs vs. Qwen3.5-9B teacher labels. Quality MAE: 0.125 on the 0–5 scale.</text>
+
+  <text x="250" y="112" text-anchor="middle" class="mono ax">0</text>
+  <line x1="250" y1="120" x2="250" y2="582" stroke="var(--line)" stroke-dasharray="3 4" />
+  <text x="375" y="112" text-anchor="middle" class="mono ax">0.25</text>
+  <line x1="375" y1="120" x2="375" y2="582" stroke="var(--line)" stroke-dasharray="3 4" />
+  <text x="500" y="112" text-anchor="middle" class="mono ax">0.5</text>
+  <line x1="500" y1="120" x2="500" y2="582" stroke="var(--line)" stroke-dasharray="3 4" />
+  <text x="625" y="112" text-anchor="middle" class="mono ax">0.75</text>
+  <line x1="625" y1="120" x2="625" y2="582" stroke="var(--line)" stroke-dasharray="3 4" />
+  <text x="750" y="112" text-anchor="middle" class="mono ax">1</text>
+  <line x1="750" y1="120" x2="750" y2="582" stroke="var(--line)" stroke-dasharray="3 4" />
+  <text x="32" y="144" class="g">Quality</text>
+  <text x="48" y="176" class="m">Spearman ρ</text>
+  <rect x="250" y="162" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="162" width="469" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="178" text-anchor="end" class="mono v">0.937</text>
+  <text x="48" y="208" class="m">Top-1 accuracy</text>
+  <rect x="250" y="194" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="194" width="443" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="210" text-anchor="end" class="mono v">0.886</text>
+  <text x="48" y="240" class="m">Macro F1</text>
+  <rect x="250" y="226" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="226" width="313" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="242" text-anchor="end" class="mono v">0.626</text>
+  <text x="32" y="284" class="g">NSFW</text>
+  <text x="48" y="316" class="m">Accuracy</text>
+  <rect x="250" y="302" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="302" width="499" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="318" text-anchor="end" class="mono v">0.997</text>
+  <text x="48" y="348" class="m">Positive F1</text>
+  <rect x="250" y="334" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="334" width="479" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="350" text-anchor="end" class="mono v">0.959</text>
+  <text x="32" y="392" class="g">Genre</text>
+  <text x="48" y="424" class="m">Top-1 accuracy</text>
+  <rect x="250" y="410" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="410" width="466" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="426" text-anchor="end" class="mono v">0.931</text>
+  <text x="48" y="456" class="m">Macro F1</text>
+  <rect x="250" y="442" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="442" width="437" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="458" text-anchor="end" class="mono v">0.873</text>
+  <text x="32" y="500" class="g">Topic</text>
+  <text x="48" y="532" class="m">Top-1 accuracy</text>
+  <rect x="250" y="518" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="518" width="458" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="534" text-anchor="end" class="mono v">0.916</text>
+  <text x="48" y="564" class="m">Macro F1</text>
+  <rect x="250" y="550" width="500" height="20" rx="4" fill="var(--track)" />
+  <rect x="250" y="550" width="448" height="20" rx="4" fill="var(--acc)" />
+  <text x="848" y="566" text-anchor="end" class="mono v">0.896</text>
+</svg>
