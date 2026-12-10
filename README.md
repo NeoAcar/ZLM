@@ -48,10 +48,10 @@
 
 ---
 
-## Ablations & Corpus Analytics
+## Ablations
 
 <p align="center">
-  <img src="assets/zlm-ablations.svg" alt="ZLM Stage 7 Ablations and Corpus Analytics" width="100%" />
+  <img src="assets/zlm-ablations.svg" alt="ZLM Stage 7 ablations: validation loss vs. baseline" width="100%" />
 </p>
 
 | Variant (`126M`, `1.5B` Tokens, `5,722` Steps) | Final `val_loss` | `Δ` vs Baseline | Final `val_ppl` | Mode / Throughput |
@@ -80,7 +80,7 @@
 
 ## Repository Layout
 
-- [`assets/`](assets/): Vector SVG diagrams for the pipeline, decoder architecture, and ablation/corpus analytics.
+- [`assets/`](assets/): SVG diagrams for the pipeline, decoder architecture, and ablation results.
 - [`prep/`](prep/): Rust preprocessing, deduplication, benchmark decontamination, and PII masking CLI (`zlm-prep`).
 - [`scripts/`](scripts/): Python data streaming, teacher labeling, student training/export, corpus scoring, curation, tokenization, decoder architecture, and ablation runner.
 - [`tests/`](tests/): Python unit and regression test suite (`unittest`).

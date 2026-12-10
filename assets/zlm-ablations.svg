@@ -1,134 +1,79 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="100%" role="img" aria-label="ZLM Stage 7 Ablations and Corpus Analytics">
-  <defs>
-    <linearGradient id="ablBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0b101b" />
-      <stop offset="100%" stop-color="#111827" />
-    </linearGradient>
-    <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-      .h1 { fill: #f8fafc; font-size: 19px; font-weight: 700; }
-      .sub { fill: #94a3b8; font-size: 12px; }
-      .panel-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
-      .lbl { fill: #e2e8f0; font-size: 12px; font-weight: 600; }
-      .lbl-sub { fill: #94a3b8; font-size: 10.5px; }
-      .val { fill: #f8fafc; font-size: 11.5px; font-weight: 600; }
-    </style>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 520" width="880" role="img" aria-label="Stage 7 ablations: validation loss improvement over baseline for seven 126M variants">
+  <style>
+    svg { --bg:#ffffff; --line:#d1d9e0; --fg:#1f2328; --mute:#59636e; --bar:#93a4c3; --best:#15803d; --base:#c4ccd5; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg:#0d1117; --line:#30363d; --fg:#e6edf3; --mute:#9198a1; --bar:#4b5d80; --best:#4ade80; --base:#3d444d; }
+    }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--fg); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .h { font-size: 24px; font-weight: 700; }
+    .sub { font-size: 15px; fill: var(--mute); }
+    .n { font-size: 16px; font-weight: 600; }
+    .d { font-size: 14px; fill: var(--mute); }
+    .v { font-size: 16px; font-weight: 600; }
+    .ax { font-size: 13px; fill: var(--mute); }
+    .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+  </style>
 
-  <rect width="1200" height="470" rx="16" fill="url(#ablBg)" stroke="#1e293b" stroke-width="1.5" />
+  <rect x="0.5" y="0.5" width="879" height="519" rx="12" fill="var(--bg)" stroke="var(--line)" />
 
-  <!-- LEFT PANEL: Stage 7 Iso-FLOP Ablations (x=28..642) -->
-  <rect x="28" y="24" width="606" height="422" rx="14" fill="#161b22" stroke="#30363d" stroke-width="1.3" />
-  <text x="50" y="52" class="sans h1">Stage 7 Iso-FLOP Ablations (126M · 1.5B Tokens)</text>
-  <text x="50" y="71" class="sans sub">Validation loss reduction vs baseline (3.35530, val_ppl=28.654) across 5,722 steps</text>
+  <text x="32" y="48" class="h">Ablations</text>
+  <text x="32" y="74" class="sub">126M proxy, 1.5B tokens each. Validation-loss drop vs. baseline (3.3553); longer is better.</text>
 
-  <!-- X-axis scale: delta in [0.000 .. -0.025], 8.0px per -0.001 -> x=204..404 -->
-  <line x1="204" y1="92" x2="204" y2="370" stroke="#475569" stroke-width="1.2" />
-  <line x1="284" y1="92" x2="284" y2="370" stroke="#1e293b" stroke-dasharray="3 3" />
-  <line x1="364" y1="92" x2="364" y2="370" stroke="#1e293b" stroke-dasharray="3 3" />
-  <text x="204" y="88" text-anchor="middle" class="mono" fill="#64748b" font-size="10">0.000</text>
-  <text x="284" y="88" text-anchor="middle" class="mono" fill="#64748b" font-size="10">-0.010</text>
-  <text x="364" y="88" text-anchor="middle" class="mono" fill="#64748b" font-size="10">-0.020</text>
+  <!-- axis: x0=300, 0.001 = 20px -->
+  <text x="300" y="112" text-anchor="middle" class="mono ax">0</text>
+  <text x="400" y="112" text-anchor="middle" class="mono ax">0.005</text>
+  <text x="500" y="112" text-anchor="middle" class="mono ax">0.010</text>
+  <text x="600" y="112" text-anchor="middle" class="mono ax">0.015</text>
+  <text x="700" y="112" text-anchor="middle" class="mono ax">0.020</text>
+  <line x1="400" y1="122" x2="400" y2="490" class="grid" />
+  <line x1="500" y1="122" x2="500" y2="490" class="grid" />
+  <line x1="600" y1="122" x2="600" y2="490" class="grid" />
+  <line x1="700" y1="122" x2="700" y2="490" class="grid" />
+  <line x1="300" y1="122" x2="300" y2="490" stroke="var(--mute)" stroke-width="1.5" />
+  <text x="848" y="112" text-anchor="end" class="ax">val loss</text>
 
-  <!-- Bar 1: gated_vr_mtp (-0.02241 -> 179.3px) -->
-  <text x="50" y="114" class="mono lbl" fill="#6ee7b7">gated_vr_mtp</text>
-  <text x="50" y="128" class="sans lbl-sub">G1 Gate + ValRes + MTP</text>
-  <rect x="204" y="102" width="179" height="26" rx="5" fill="#10b981" />
-  <text x="391" y="119" class="mono val" fill="#6ee7b7">-0.02241  (3.3329 · ppl 28.02)</text>
-
-  <!-- Bar 2: vr_mtp (-0.01708 -> 136.6px) -->
-  <text x="50" y="154" class="mono lbl">vr_mtp</text>
-  <text x="50" y="168" class="sans lbl-sub">ValRes + MTP (k=1)</text>
-  <rect x="204" y="142" width="137" height="26" rx="5" fill="#06b6d4" />
-  <text x="349" y="159" class="mono val">-0.01708  (3.3382 · ppl 28.17)</text>
-
-  <!-- Bar 3: nope_3to1 (-0.01442 -> 115.4px) -->
-  <text x="50" y="194" class="mono lbl">nope_3to1</text>
-  <text x="50" y="208" class="sans lbl-sub">3:1 NoPE · 103.3K tok/s</text>
-  <rect x="204" y="182" width="115" height="26" rx="5" fill="#3b82f6" />
-  <text x="327" y="199" class="mono val">-0.01442  (3.3409 · ppl 28.24)</text>
-
-  <!-- Bar 4: canon_conv4 (-0.01162 -> 93.0px) -->
-  <text x="50" y="234" class="mono lbl">canon_conv4</text>
-  <text x="50" y="248" class="sans lbl-sub">Doc-isolated causal conv1d</text>
-  <rect x="204" y="222" width="93" height="26" rx="5" fill="#818cf8" />
-  <text x="305" y="239" class="mono val">-0.01162  (3.3437 · ppl 28.32)</text>
-
-  <!-- Bar 5: value_residual (-0.01072 -> 85.8px) -->
-  <text x="50" y="274" class="mono lbl">value_residual</text>
-  <text x="50" y="288" class="sans lbl-sub">Learned lerp(v, v_first)</text>
-  <rect x="204" y="262" width="86" height="26" rx="5" fill="#a855f7" />
-  <text x="298" y="279" class="mono val">-0.01072  (3.3446 · ppl 28.35)</text>
-
-  <!-- Bar 6: gated_attn (-0.00583 -> 46.6px) -->
-  <text x="50" y="314" class="mono lbl">gated_attn (G1)</text>
-  <text x="50" y="328" class="sans lbl-sub">Iso-parameter SDPA gate</text>
-  <rect x="204" y="302" width="47" height="26" rx="5" fill="#f59e0b" />
-  <text x="259" y="319" class="mono val">-0.00583  (3.3495 · ppl 28.49)</text>
-
-  <!-- Bar 7: baseline (0.00000) -->
-  <text x="50" y="354" class="mono lbl" fill="#94a3b8">baseline</text>
-  <text x="50" y="368" class="sans lbl-sub">ReLU^2 + QK-Norm + Muon</text>
-  <rect x="204" y="342" width="6" height="26" rx="3" fill="#64748b" />
-  <text x="218" y="359" class="mono val" fill="#94a3b8">0.00000   (3.3553 · ppl 28.65)</text>
-
-  <!-- Additive insight callout -->
-  <rect x="50" y="388" width="562" height="42" rx="8" fill="#0f172a" stroke="#10b981" stroke-opacity="0.45" />
-  <text x="66" y="406" class="sans" fill="#6ee7b7" font-size="11.5" font-weight="700">Additive Stacking Verified:</text>
-  <text x="242" y="406" class="mono" fill="#cbd5e1" font-size="11">ValRes (-0.0107) + MTP (-0.0065) + G1 (-0.0058) = -0.0224</text>
-  <text x="66" y="422" class="sans" fill="#94a3b8" font-size="11">Wave 3 confirmation: gated_vr_mtp_nope vs gated_vr_mtp_nope_canon (2x DDP on A100-80GB)</text>
-
-  <!-- RIGHT PANEL: Corpus Curation & Token Split Analytics (x=654..1172) -->
-  <rect x="654" y="24" width="518" height="422" rx="14" fill="#161b22" stroke="#30363d" stroke-width="1.3" />
-  <text x="676" y="52" class="sans h1">Corpus Curation &amp; Token Splits</text>
-  <text x="676" y="71" class="sans sub">68.65M curated / 110.34M scored docs -&gt; 45.43B uint16 tokens</text>
-
-  <!-- Section A: Per-Source Curation Retention (max bar width = 200px) -->
-  <text x="676" y="100" class="mono panel-tag" fill="#38bdf8">PER-SOURCE DOC RETENTION (CURATED / STAGE 3)</text>
-
-  <text x="676" y="124" class="mono lbl">academic-theses</text>
-  <rect x="816" y="112" width="200" height="14" rx="4" fill="#0f172a" stroke="#1e293b" />
-  <rect x="816" y="112" width="200" height="14" rx="4" fill="#22d3ee" />
-  <text x="1026" y="124" class="mono val">99.95% (630K)</text>
-
-  <text x="676" y="150" class="mono lbl">finewiki</text>
-  <rect x="816" y="138" width="200" height="14" rx="4" fill="#0f172a" stroke="#1e293b" />
-  <rect x="816" y="138" width="189" height="14" rx="4" fill="#34d399" />
-  <text x="1026" y="150" class="mono val">94.38% (270K)</text>
-
-  <text x="676" y="176" class="mono lbl">finepdfs</text>
-  <rect x="816" y="164" width="200" height="14" rx="4" fill="#0f172a" stroke="#1e293b" />
-  <rect x="816" y="164" width="168" height="14" rx="4" fill="#818cf8" />
-  <text x="1026" y="176" class="mono val">84.11% (983K)</text>
-
-  <text x="676" y="202" class="mono lbl">tascib</text>
-  <rect x="816" y="190" width="200" height="14" rx="4" fill="#0f172a" stroke="#1e293b" />
-  <rect x="816" y="190" width="123" height="14" rx="4" fill="#fbbf24" />
-  <text x="1026" y="202" class="mono val">61.67% (66.8M)</text>
-
-  <!-- Section B: 3-Way Token Split Stacked Bar (width=474px) -->
-  <text x="676" y="242" class="mono panel-tag" fill="#fbbf24">3-WAY PRETRAINING SHARD SPLIT (45.43B TOKENS)</text>
-  <!-- 36.60/45.43 = 80.56% (382px), 8.78/45.43 = 19.33% (90px), val = 2px -->
-  <rect x="676" y="254" width="380" height="24" rx="4" fill="#3b82f6" />
-  <rect x="1058" y="254" width="88" height="24" rx="4" fill="#10b981" />
-  <rect x="1148" y="254" width="4" height="24" rx="2" fill="#f472b6" />
-  <text x="866" y="270" text-anchor="middle" class="mono" fill="#f8fafc" font-size="11" font-weight="700">train: 36.60B (80.6%)</text>
-  <text x="1102" y="270" text-anchor="middle" class="mono" fill="#f8fafc" font-size="10.5" font-weight="700">8.78B</text>
-
-  <circle cx="684" cy="296" r="5" fill="#3b82f6" />
-  <text x="694" y="300" class="mono lbl-sub">train: 273 (q 2.5-3.2)</text>
-  <circle cx="876" cy="296" r="5" fill="#10b981" />
-  <text x="886" y="300" class="mono lbl-sub">cooldown: 66 (q &gt;= 3.2)</text>
-  <circle cx="1068" cy="296" r="5" fill="#f472b6" />
-  <text x="1078" y="300" class="mono lbl-sub">val: 54.3M</text>
-
-  <!-- Section C: Quality Distribution across 110.34M Full Corpus -->
-  <text x="676" y="336" class="mono panel-tag" fill="#a5b4fc">FULL CORPUS CALIBRATED QUALITY (MEAN 2.574)</text>
-  <rect x="676" y="348" width="474" height="82" rx="10" fill="#0f172a" stroke="#1e293b" />
-  <text x="694" y="370" class="mono" fill="#6ee7b7" font-size="11.5" font-weight="700">q=3: 64.31% (70.95M)</text>
-  <text x="920" y="370" class="mono" fill="#67e8f9" font-size="11.5" font-weight="700">q=2: 28.22% (31.14M)</text>
-  <text x="694" y="392" class="mono" fill="#fde68a" font-size="11.5" font-weight="600">q=1: 5.39%  (5.94M)</text>
-  <text x="920" y="392" class="mono" fill="#c7d2fe" font-size="11.5" font-weight="600">q=4: 2.04%  (2.25M)</text>
-  <text x="694" y="416" class="sans" fill="#94a3b8" font-size="11">10 Genres (47.3% news, 16.6% commercial, 13.0% opinion, 8.4% how_to) · 15 Topics</text>
+  <!-- rows: y step 52 -->
+  <g transform="translate(0,124)">
+    <text x="32" y="22" class="mono n" style="fill:var(--best)">gated_vr_mtp</text>
+    <text x="32" y="42" class="d">gate + value res. + MTP</text>
+    <rect x="300" y="12" width="448" height="24" rx="4" fill="var(--best)" />
+    <text x="848" y="30" text-anchor="end" class="mono v" style="fill:var(--best)">3.3329</text>
+  </g>
+  <g transform="translate(0,176)">
+    <text x="32" y="22" class="mono n">vr_mtp</text>
+    <text x="32" y="42" class="d">value residual + MTP</text>
+    <rect x="300" y="12" width="342" height="24" rx="4" fill="var(--bar)" />
+    <text x="848" y="30" text-anchor="end" class="mono v">3.3382</text>
+  </g>
+  <g transform="translate(0,228)">
+    <text x="32" y="22" class="mono n">nope_3to1</text>
+    <text x="32" y="42" class="d">NoPE every 4th layer</text>
+    <rect x="300" y="12" width="288" height="24" rx="4" fill="var(--bar)" />
+    <text x="848" y="30" text-anchor="end" class="mono v">3.3409</text>
+  </g>
+  <g transform="translate(0,280)">
+    <text x="32" y="22" class="mono n">canon_conv4</text>
+    <text x="32" y="42" class="d">causal conv1d, k=4</text>
+    <rect x="300" y="12" width="232" height="24" rx="4" fill="var(--bar)" />
+    <text x="848" y="30" text-anchor="end" class="mono v">3.3437</text>
+  </g>
+  <g transform="translate(0,332)">
+    <text x="32" y="22" class="mono n">value_residual</text>
+    <text x="32" y="42" class="d">mix in layer-0 values</text>
+    <rect x="300" y="12" width="214" height="24" rx="4" fill="var(--bar)" />
+    <text x="848" y="30" text-anchor="end" class="mono v">3.3446</text>
+  </g>
+  <g transform="translate(0,384)">
+    <text x="32" y="22" class="mono n">gated_attn</text>
+    <text x="32" y="42" class="d">sigmoid output gate</text>
+    <rect x="300" y="12" width="117" height="24" rx="4" fill="var(--bar)" />
+    <text x="848" y="30" text-anchor="end" class="mono v">3.3495</text>
+  </g>
+  <g transform="translate(0,436)">
+    <text x="32" y="22" class="mono n" style="fill:var(--mute)">baseline</text>
+    <text x="32" y="42" class="d">ReLU² · QK-norm · Muon</text>
+    <rect x="300" y="12" width="3" height="24" fill="var(--base)" />
+    <text x="848" y="30" text-anchor="end" class="mono v" style="fill:var(--mute)">3.3553</text>
+  </g>
 </svg>
