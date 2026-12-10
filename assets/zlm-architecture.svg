@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="100%" role="img" aria-label="ZLM 1.19B Dense Decoder Architecture">
+  <defs>
+    <linearGradient id="archBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+    <marker id="arrowPink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f472b6" />
+    </marker>
+    <marker id="arrowCyanA" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .h1 { fill: #f8fafc; font-size: 20px; font-weight: 700; }
+      .sub { fill: #94a3b8; font-size: 12.5px; }
+      .blk-title { fill: #f1f5f9; font-size: 13.5px; font-weight: 700; }
+      .blk-sub { fill: #94a3b8; font-size: 11px; }
+      .spec-hdr { font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
+      .spec-k { fill: #94a3b8; font-size: 11.5px; }
+      .spec-v { fill: #f1f5f9; font-size: 11.5px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="560" rx="16" fill="url(#archBg)" stroke="#1e293b" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="36" y="40" class="sans h1">ZLM 1.19B Decoder Architecture</text>
+  <text x="36" y="60" class="sans sub">Document-packed dense Transformer (hidden=2048, L=24, GQA 16:4, head_dim=128) with QK-Norm, 3:1 RoPE/NoPE, Value Residual, G1 Gate, ReLU^2, and MTP</text>
+
+  <!-- LEFT COLUMN: Architecture Diagram (x=36..720) -->
+  <!-- Input Bar -->
+  <rect x="52" y="82" width="628" height="44" rx="10" fill="#161b22" stroke="#38bdf8" stroke-width="1.3" />
+  <text x="366" y="101" text-anchor="middle" class="sans blk-title">Packed Token Stream &amp; Tied Embeddings</text>
+  <text x="366" y="117" text-anchor="middle" class="mono blk-sub">[&lt;|bos|&gt;=0, docA..., &lt;|eos|&gt;=1, &lt;|bos|&gt;=0, docB..., &lt;|eos|&gt;=1] · vocab=65,536 · dim=2048</text>
+
+  <line x1="366" y1="126" x2="366" y2="146" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrowSlate)" />
+
+  <!-- Outer 24x Decoder Block Container -->
+  <rect x="42" y="152" width="648" height="278" rx="14" fill="#0f172a" stroke="#475569" stroke-width="1.5" stroke-dasharray="6 4" />
+  <rect x="58" y="141" width="234" height="22" rx="6" fill="#1e293b" stroke="#64748b" />
+  <text x="175" y="156" text-anchor="middle" class="mono" fill="#e2e8f0" font-size="11" font-weight="700">24x PRE-RMSNORM DECODER BLOCK</text>
+
+  <!-- Attention Sub-block -->
+  <rect x="64" y="172" width="604" height="148" rx="10" fill="#161b22" stroke="#3b82f6" stroke-width="1.3" />
+  <text x="80" y="192" class="mono" fill="#60a5fa" font-size="10.5" font-weight="700">ATTENTION SUB-LAYER (GQA 16Q : 4KV · head_dim=128)</text>
+
+  <!-- Step boxes inside Attention -->
+  <rect x="80" y="204" width="112" height="52" rx="8" fill="#0d1117" stroke="#334155" />
+  <text x="136" y="226" text-anchor="middle" class="sans" fill="#f1f5f9" font-size="11.5" font-weight="700">Pre-RMSNorm</text>
+  <text x="136" y="243" text-anchor="middle" class="mono" fill="#94a3b8" font-size="10">FP32 · eps=1e-6</text>
+
+  <line x1="192" y1="230" x2="208" y2="230" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyanA)" />
+
+  <rect x="212" y="204" width="142" height="52" rx="8" fill="#0d1117" stroke="#334155" />
+  <text x="283" y="226" text-anchor="middle" class="sans" fill="#f1f5f9" font-size="11.5" font-weight="700">QKV Proj + QK-Norm</text>
+  <text x="283" y="243" text-anchor="middle" class="mono" fill="#94a3b8" font-size="10">Q:[16,128] K/V:[4,128]</text>
+
+  <line x1="354" y1="230" x2="370" y2="230" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyanA)" />
+
+  <rect x="374" y="204" width="142" height="52" rx="8" fill="#0d1117" stroke="#6366f1" />
+  <text x="445" y="226" text-anchor="middle" class="sans" fill="#c7d2fe" font-size="11.5" font-weight="700">3:1 RoPE / NoPE</text>
+  <text x="445" y="243" text-anchor="middle" class="mono" fill="#a5b4fc" font-size="9.5">18 RoPE · 6 NoPE layers</text>
+
+  <line x1="516" y1="230" x2="532" y2="230" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyanA)" />
+
+  <rect x="536" y="204" width="116" height="52" rx="8" fill="#0d1117" stroke="#10b981" />
+  <text x="594" y="225" text-anchor="middle" class="sans" fill="#6ee7b7" font-size="11.5" font-weight="700">Value Residual</text>
+  <text x="594" y="242" text-anchor="middle" class="mono" fill="#34d399" font-size="10">lerp(v, v_layer0)</text>
+
+  <!-- Bottom strip inside Attention -->
+  <rect x="80" y="268" width="280" height="40" rx="8" fill="#0f172a" stroke="#0891b2" />
+  <text x="220" y="286" text-anchor="middle" class="mono" fill="#67e8f9" font-size="11" font-weight="600">flash_attn_varlen_func(cu_seqlens)</text>
+  <text x="220" y="300" text-anchor="middle" class="sans" fill="#94a3b8" font-size="10">Zero cross-document leakage · causal</text>
+
+  <line x1="360" y1="288" x2="378" y2="288" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrowCyanA)" />
+
+  <rect x="382" y="268" width="270" height="40" rx="8" fill="#0f172a" stroke="#ec4899" />
+  <text x="517" y="286" text-anchor="middle" class="sans" fill="#fbcfe8" font-size="11.5" font-weight="700">G1 Elementwise Gate * SDPA + O_proj</text>
+  <text x="517" y="300" text-anchor="middle" class="mono" fill="#f472b6" font-size="10">sigmoid(gate_proj(h)) * y + residual</text>
+
+  <!-- Arrow Attn -> MLP -->
+  <line x1="366" y1="320" x2="366" y2="338" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrowSlate)" />
+
+  <!-- MLP Sub-block -->
+  <rect x="64" y="344" width="604" height="72" rx="10" fill="#161b22" stroke="#f59e0b" stroke-width="1.3" />
+  <text x="80" y="363" class="mono" fill="#fbbf24" font-size="10.5" font-weight="700">MLP SUB-LAYER (ISO-PARAM · 2-MATRIX PLAIN ReLU^2)</text>
+
+  <rect x="80" y="372" width="128" height="34" rx="7" fill="#0d1117" stroke="#334155" />
+  <text x="144" y="393" text-anchor="middle" class="sans" fill="#f1f5f9" font-size="11.5" font-weight="600">Pre-RMSNorm</text>
+
+  <line x1="208" y1="389" x2="226" y2="389" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowSlate)" />
+
+  <rect x="230" y="372" width="248" height="34" rx="7" fill="#0d1117" stroke="#f59e0b" />
+  <text x="354" y="393" text-anchor="middle" class="mono" fill="#fde68a" font-size="11" font-weight="600">down_proj(relu(up_proj(m))^2)</text>
+
+  <line x1="478" y1="389" x2="496" y2="389" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrowSlate)" />
+
+  <rect x="500" y="372" width="152" height="34" rx="7" fill="#0d1117" stroke="#334155" />
+  <text x="576" y="393" text-anchor="middle" class="mono" fill="#e2e8f0" font-size="11">d_ff=7168 + residual</text>
+
+  <!-- Arrow Blocks -> Heads -->
+  <line x1="250" y1="430" x2="250" y2="458" stroke="#64748b" stroke-width="1.8" marker-end="url(#arrowSlate)" />
+  <path d="M 480 430 L 480 458" fill="none" stroke="#f472b6" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#arrowPink)" />
+
+  <!-- Output Head 1: Main LM Head -->
+  <rect x="52" y="464" width="318" height="72" rx="10" fill="#161b22" stroke="#10b981" stroke-width="1.4" />
+  <text x="211" y="486" text-anchor="middle" class="sans blk-title" fill="#6ee7b7">Final RMSNorm -&gt; Tied LM Head</text>
+  <text x="211" y="505" text-anchor="middle" class="mono blk-sub">Checkpointed Chunked CE (chunk=8192)</text>
+  <text x="211" y="522" text-anchor="middle" class="mono" fill="#34d399" font-size="10.5">EOS -&gt; BOS targets masked (-100)</text>
+
+  <!-- Output Head 2: MTP Head -->
+  <rect x="386" y="464" width="294" height="72" rx="10" fill="#161b22" stroke="#ec4899" stroke-width="1.4" stroke-dasharray="5 3" />
+  <text x="533" y="486" text-anchor="middle" class="sans blk-title" fill="#fbcfe8">MTP Auxiliary Head (k=1)</text>
+  <text x="533" y="505" text-anchor="middle" class="mono" fill="#94a3b8" font-size="10">Linear([h_t, embed_{t+1}]) -&gt; Shared Block</text>
+  <text x="533" y="522" text-anchor="middle" class="mono" fill="#f472b6" font-size="10.5">lambda=0.3 · Dropped at inference (0% cost)</text>
+
+  <!-- RIGHT COLUMN: Specification Cards (x=714..1164) -->
+  <!-- Card 1: Parameter Budget -->
+  <rect x="714" y="82" width="450" height="110" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.3" />
+  <text x="734" y="105" class="mono spec-hdr" fill="#38bdf8">PARAMETER BUDGET (L=24 · HIDDEN=2048)</text>
+  <text x="734" y="128" class="sans spec-k">Backbone + Tied Embed:</text>
+  <text x="935" y="128" class="mono spec-v">1,191,288,832 (~1.19B)</text>
+  <text x="734" y="148" class="sans spec-k">Non-Embedding Params:</text>
+  <text x="935" y="148" class="mono spec-v">1,057,071,104 (88.7%)</text>
+  <text x="734" y="168" class="sans spec-k">Tied Token Embeddings:</text>
+  <text x="935" y="168" class="mono spec-v">134,217,728 (65,536 x 2048)</text>
+  <text x="734" y="184" class="mono" fill="#64748b" font-size="10.5">G1 Gate keeps total params bit-exact via d_ff=7168</text>
+
+  <!-- Card 2: Optimizer Geometry -->
+  <rect x="714" y="204" width="450" height="106" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.3" />
+  <text x="734" y="227" class="mono spec-hdr" fill="#fbbf24">DUAL OPTIMIZER GEOMETRY</text>
+  <text x="734" y="250" class="sans spec-k">2D Hidden Matrices:</text>
+  <text x="890" y="250" class="mono spec-v">Muon (5-step Newton-Schulz)</text>
+  <text x="734" y="270" class="sans spec-k">Embeds / Norms / Scalars:</text>
+  <text x="890" y="270" class="mono spec-v">AdamW (decoupled weight decay)</text>
+  <text x="734" y="290" class="sans spec-k">PyTorch Parity:</text>
+  <text x="890" y="290" class="mono spec-v">max_diff = 0.000e+00 vs torch 2.14</text>
+
+  <!-- Card 3: Context & Curriculum -->
+  <rect x="714" y="322" width="450" height="108" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.3" />
+  <text x="734" y="345" class="mono spec-hdr" fill="#a5b4fc">CONTEXT &amp; CURRICULUM SCHEDULE</text>
+  <text x="734" y="368" class="sans spec-k">Phase 1 (Base Pretrain):</text>
+  <text x="890" y="368" class="mono spec-v">4,096 ctx · theta=10,000 · 36.60B pool</text>
+  <text x="734" y="388" class="sans spec-k">Phase 2 (YaRN Cooldown):</text>
+  <text x="890" y="388" class="mono spec-v">16,384 ctx · q &gt;= 3.20 · 8.78B pool</text>
+  <text x="734" y="408" class="sans spec-k">LR Schedule:</text>
+  <text x="890" y="408" class="mono spec-v">WSD (Warmup - Stable - Decay)</text>
+
+  <!-- Card 4: Isolation & Compiler -->
+  <rect x="714" y="442" width="450" height="94" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.3" />
+  <text x="734" y="465" class="mono spec-hdr" fill="#34d399">ISOLATION &amp; KERNEL GUARANTEES</text>
+  <text x="734" y="488" class="sans spec-k">Doc Isolation:</text>
+  <text x="890" y="488" class="mono spec-v">Per-doc RoPE reset + varlen (&lt; 1e-5)</text>
+  <text x="734" y="508" class="sans spec-k">torch.compile:</text>
+  <text x="890" y="508" class="mono spec-v">Zero Dynamo recompiles across docs</text>
+  <text x="734" y="526" class="mono" fill="#6ee7b7" font-size="10.5">@torch.compiler.disable boundary on varlen SDPA</text>
+</svg>

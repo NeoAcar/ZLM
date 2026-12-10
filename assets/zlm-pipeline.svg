@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="100%" role="img" aria-label="ZLM End-to-End Turkish Pretraining Pipeline">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b" />
+      <stop offset="100%" stop-color="#111827" />
+    </linearGradient>
+    <linearGradient id="accentCyan" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#3b82f6" />
+    </linearGradient>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+    </marker>
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .title { fill: #f8fafc; font-size: 20px; font-weight: 700; }
+      .subtitle { fill: #94a3b8; font-size: 12.5px; }
+      .card-tag { font-size: 10.5px; font-weight: 700; letter-spacing: 0.7px; }
+      .card-title { fill: #f1f5f9; font-size: 15px; font-weight: 700; }
+      .card-sub { fill: #94a3b8; font-size: 11.5px; }
+      .metric-key { fill: #94a3b8; font-size: 11px; }
+      .metric-val { fill: #e2e8f0; font-size: 11px; font-weight: 600; }
+      .strip-num { fill: #f8fafc; font-size: 17px; font-weight: 700; }
+      .strip-lbl { fill: #94a3b8; font-size: 11px; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="500" rx="16" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="36" y="42" class="sans title">ZLM End-to-End Data &amp; Pretraining Pipeline</text>
+  <text x="36" y="62" class="sans subtitle">Pinned upstream Turkish corpora (541.4 GB) -&gt; Rust dedup/decontam/PII -&gt; Qwen3.5-9B + ModernBERT-TR 4-head curation -&gt; 45.43B uint16 shards -&gt; 1.19B decoder</text>
+  <rect x="965" y="24" width="200" height="28" rx="14" fill="#172554" stroke="#38bdf8" stroke-opacity="0.5" />
+  <text x="1065" y="42" text-anchor="middle" class="mono" fill="#7dd3fc" font-size="11.5" font-weight="600">tr_Latn | A100-SXM4-80GB</text>
+
+  <!-- ROW 1: Stage 0-3, Stage 4A, Stage 4B & 5 -->
+  <!-- Box 1: Stage 0-3 -->
+  <rect x="36" y="88" width="352" height="148" rx="12" fill="#161b22" stroke="#0891b2" stroke-width="1.4" />
+  <rect x="36" y="88" width="352" height="4" rx="2" fill="#22d3ee" />
+  <text x="54" y="112" class="mono card-tag" fill="#22d3ee">STAGES 0-3 · RUST zlm-prep (64 CORES)</text>
+  <text x="54" y="133" class="sans card-title">Clean, Dedup, Decontam &amp; PII Mask</text>
+  <text x="54" y="150" class="sans card-sub">academic-theses · finepdfs · finewiki · tascib</text>
+  <text x="54" y="174" class="sans metric-key">Raw -&gt; Clean:</text>
+  <text x="166" y="174" class="mono metric-val">541.4 GB -&gt; 110.34M docs</text>
+  <text x="54" y="193" class="sans metric-key">Exact / LSH:</text>
+  <text x="166" y="193" class="mono metric-val">-1.49M / -20.70M dropped</text>
+  <text x="54" y="212" class="sans metric-key">Decontam / PII:</text>
+  <text x="166" y="212" class="mono metric-val">-85.9K (14 evals) · 5.78M PII</text>
+  <text x="54" y="228" class="mono" fill="#67e8f9" font-size="10.5">04:15:05 runtime · 13.12 GB peak RAM</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="388" y1="162" x2="418" y2="162" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)" />
+
+  <!-- Box 2: Stage 4A -->
+  <rect x="424" y="88" width="352" height="148" rx="12" fill="#161b22" stroke="#6366f1" stroke-width="1.4" />
+  <rect x="424" y="88" width="352" height="4" rx="2" fill="#818cf8" />
+  <text x="442" y="112" class="mono card-tag" fill="#a5b4fc">STAGE 4A · TEACHER LABELING (4x A100)</text>
+  <text x="442" y="133" class="sans card-title">Qwen3.5-9B (elephant-1) Soft Labels</text>
+  <text x="442" y="150" class="sans card-sub">Stratified 600K (560K train / 20K cal / 20K test)</text>
+  <text x="442" y="174" class="sans metric-key">Throughput:</text>
+  <text x="532" y="174" class="mono metric-val">48.2 docs/s (shared KV prefix)</text>
+  <text x="442" y="193" class="sans metric-key">4 Heads:</text>
+  <text x="532" y="193" class="mono metric-val">quality(6)·nsfw·genre(10)·topic(15)</text>
+  <text x="442" y="212" class="sans metric-key">Viewer Scan:</text>
+  <text x="532" y="212" class="mono metric-val">704.5 MB -&gt; 27.1 MB (HTTP 200)</text>
+  <text x="442" y="228" class="mono" fill="#c7d2fe" font-size="10.5">03:46:00 runtime · LPT chunk balanced</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="776" y1="162" x2="806" y2="162" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)" />
+
+  <!-- Box 3: Stage 4B & 5 -->
+  <rect x="812" y="88" width="352" height="148" rx="12" fill="#161b22" stroke="#10b981" stroke-width="1.4" />
+  <rect x="812" y="88" width="352" height="4" rx="2" fill="#34d399" />
+  <text x="830" y="112" class="mono card-tag" fill="#34d399">STAGES 4B &amp; 5 · MODERNBERT-TR SCORER</text>
+  <text x="830" y="133" class="sans card-title">Distill, Calibrate &amp; Score 110.34M Docs</text>
+  <text x="830" y="150" class="sans card-sub">LP-FT + LLRD + L-BFGS-B + flash_attn_varlen</text>
+  <text x="830" y="174" class="sans metric-key">Test Metrics:</text>
+  <text x="920" y="174" class="mono metric-val">Q ρ=0.9371 · NSFW 99.74%</text>
+  <text x="830" y="193" class="sans metric-key">Genre / Topic:</text>
+  <text x="920" y="193" class="mono metric-val">93.14% / 91.62% top-1 acc</text>
+  <text x="830" y="212" class="sans metric-key">Scoring Speed:</text>
+  <text x="920" y="212" class="mono metric-val">6,520 docs/s (2.4x speedup)</text>
+  <text x="830" y="228" class="mono" fill="#6ee7b7" font-size="10.5">HF: 137N/modernbert-tr-corpus-scorer</text>
+
+  <!-- Connector Row 1 -> Row 2 (Step-down path from Box 3 to Box 4) -->
+  <path d="M 988 236 L 988 250 L 212 250 L 212 262" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrowEmerald)" />
+
+  <!-- ROW 2: Stage 5.5, Stage 6 & 6.5, Stage 7 -->
+  <!-- Box 4: Stage 5.5 -->
+  <rect x="36" y="268" width="352" height="148" rx="12" fill="#161b22" stroke="#10b981" stroke-width="1.4" />
+  <rect x="36" y="268" width="352" height="4" rx="2" fill="#34d399" />
+  <text x="54" y="292" class="mono card-tag" fill="#34d399">STAGE 5.5 · CALIBRATED CURATION</text>
+  <text x="54" y="313" class="sans card-title">137N/zlm-turkish-pretrain (CC-BY-SA-4.0)</text>
+  <text x="54" y="330" class="sans card-sub">default (68.65M) + full (110.34M) + teacher (600K)</text>
+  <text x="54" y="354" class="sans metric-key">Filter Rule:</text>
+  <text x="150" y="354" class="mono metric-val">q &gt;= 2.50 &amp; nsfw &lt; 0.25</text>
+  <text x="54" y="373" class="sans metric-key">Comm / Excl:</text>
+  <text x="150" y="373" class="mono metric-val">comm q &gt;= 2.80 · no other_unclear</text>
+  <text x="54" y="392" class="sans metric-key">Curated Yield:</text>
+  <text x="150" y="392" class="mono metric-val">68.65M docs (29.30B words, 62.2%)</text>
+  <text x="54" y="408" class="mono" fill="#6ee7b7" font-size="10.5">1,104 curated + 1,104 filtered_out shards</text>
+
+  <!-- Arrow 4 -> 5 -->
+  <line x1="388" y1="342" x2="418" y2="342" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)" />
+
+  <!-- Box 5: Stage 6 & 6.5 -->
+  <rect x="424" y="268" width="352" height="148" rx="12" fill="#161b22" stroke="#f59e0b" stroke-width="1.4" />
+  <rect x="424" y="268" width="352" height="4" rx="2" fill="#fbbf24" />
+  <text x="442" y="292" class="mono card-tag" fill="#fbbf24">STAGES 6 &amp; 6.5 · TOKENIZER &amp; SHARDS</text>
+  <text x="442" y="313" class="sans card-title">65K ByteLevel BPE &amp; 45.43B Tokens</text>
+  <text x="442" y="330" class="sans card-sub">HF: 137N/zlm-tokens-v2 (340 x 256 MiB .bin)</text>
+  <text x="442" y="354" class="sans metric-key">Compression:</text>
+  <text x="536" y="354" class="mono metric-val">5.30 UTF-8 B/tok · 1.55 tok/word</text>
+  <text x="442" y="373" class="sans metric-key">Train / Cool:</text>
+  <text x="536" y="373" class="mono metric-val">36.60B train · 8.78B (q &gt;= 3.20)</text>
+  <text x="442" y="392" class="sans metric-key">Validation:</text>
+  <text x="536" y="392" class="mono metric-val">54.32M deterministic blake2b</text>
+  <text x="442" y="408" class="mono" fill="#fde68a" font-size="10.5">03:01:04 runtime · 2x batched LFS upload</text>
+
+  <!-- Arrow 5 -> 6 -->
+  <line x1="776" y1="342" x2="806" y2="342" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowCyan)" />
+
+  <!-- Box 6: Stage 7 -->
+  <rect x="812" y="268" width="352" height="148" rx="12" fill="#161b22" stroke="#ec4899" stroke-width="1.4" />
+  <rect x="812" y="268" width="352" height="4" rx="2" fill="#f472b6" />
+  <text x="830" y="292" class="mono card-tag" fill="#f472b6">STAGE 7 · ABLATIONS &amp; 1.19B DECODER</text>
+  <text x="830" y="313" class="sans card-title">Dense Transformer Pretraining</text>
+  <text x="830" y="330" class="sans card-sub">126M iso-FLOP (1.5B tok) -&gt; 1.19B 4K-&gt;16K YaRN</text>
+  <text x="830" y="354" class="sans metric-key">Core Recipe:</text>
+  <text x="920" y="354" class="mono metric-val">GQA 16:4 · QK-Norm · ReLU^2 · Muon</text>
+  <text x="830" y="373" class="sans metric-key">Proven Wins:</text>
+  <text x="920" y="373" class="mono metric-val">G1 Gate + ValRes + MTP + 3:1 NoPE</text>
+  <text x="830" y="392" class="sans metric-key">Packing/Loss:</text>
+  <text x="920" y="392" class="mono metric-val">varlen FlashAttn · EOS-&gt;BOS masked</text>
+  <text x="830" y="408" class="mono" fill="#fbcfe8" font-size="10.5">+30-44% speed via compile_blocks()</text>
+
+  <!-- Bottom Summary Strip -->
+  <rect x="36" y="432" width="1128" height="52" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="1.2" />
+  <line x1="261" y1="442" x2="261" y2="474" stroke="#1e293b" />
+  <line x1="487" y1="442" x2="487" y2="474" stroke="#1e293b" />
+  <line x1="713" y1="442" x2="713" y2="474" stroke="#1e293b" />
+  <line x1="939" y1="442" x2="939" y2="474" stroke="#1e293b" />
+
+  <text x="148" y="454" text-anchor="middle" class="mono strip-num" fill="#38bdf8">110.34M</text>
+  <text x="148" y="472" text-anchor="middle" class="sans strip-lbl">Cleaned &amp; 4-Head Scored Docs</text>
+
+  <text x="374" y="454" text-anchor="middle" class="mono strip-num" fill="#34d399">68.65M</text>
+  <text x="374" y="472" text-anchor="middle" class="sans strip-lbl">Curated Docs (29.30B Words)</text>
+
+  <text x="600" y="454" text-anchor="middle" class="mono strip-num" fill="#fbbf24">45.43B</text>
+  <text x="600" y="472" text-anchor="middle" class="sans strip-lbl">uint16 Tokens (84.62 GiB)</text>
+
+  <text x="826" y="454" text-anchor="middle" class="mono strip-num" fill="#a5b4fc">5.30 B / tok</text>
+  <text x="826" y="472" text-anchor="middle" class="sans strip-lbl">65K BPE (99.75% Vocab Usage)</text>
+
+  <text x="1052" y="454" text-anchor="middle" class="mono strip-num" fill="#f472b6">1.19B</text>
+  <text x="1052" y="472" text-anchor="middle" class="sans strip-lbl">Target Decoder (4K -&gt; 16K YaRN)</text>
+</svg>
