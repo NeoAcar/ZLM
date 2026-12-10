@@ -54,17 +54,19 @@
   <img src="assets/zlm-ablations.svg" alt="ZLM Stage 7 ablations: validation loss vs. baseline" width="100%" />
 </p>
 
-| Variant (`126M`, `1.5B` Tokens, `5,722` Steps) | Final `val_loss` | `Δ` vs Baseline | Final `val_ppl` | Mode / Throughput |
-|---|---:|---:|---:|---|
-| **`gated_vr_mtp`** (`G1` + `value_residual` + `mtp_k=1`) | **`3.33289`** | **`-0.02241`** | **`28.019`** | `compile_blocks` (`64.6K tok/s`) |
-| `vr_mtp` (`value_residual` + `mtp_k=1`) | `3.33822` | `-0.01708` | `28.169` | `compile_blocks` (`66.1K tok/s`) |
-| `nope_3to1` (`3:1` layer-wise NoPE) | `3.34088` | `-0.01442` | `28.244` | `compile_blocks` (`103.3K tok/s`) |
-| `canon_conv4` (doc-isolated causal `conv1d k=4`) | `3.34368` | `-0.01162` | `28.323` | `compile_blocks` (`95.0K tok/s`) |
-| `value_residual` | `3.34458` | `-0.01072` | `28.349` | Eager `mb=8` (`70.8K tok/s`) |
-| `gated_attn` (`G1` iso-parameter) | `3.34947` | `-0.00583` | `28.488` | Eager `mb=8` (`70.3K tok/s`) |
-| `baseline` (`ReLU² + QK-Norm + RoPE + Muon`) | `3.35530` | `0.00000` | `28.654` | Eager `mb=8` (`71.4K tok/s`) |
+| Variant (`126M`, `1.5B` Tokens, `5,722` Steps) | Final `val_loss` | `Δ` vs Baseline | Final `val_ppl` |
+|---|---:|---:|---:|
+| **`gated_vr_mtp_nope_canon`** (all five additions) | **`3.31528`** | **`-0.04002`** | **`27.530`** |
+| `gated_vr_mtp_nope` (`G1` + `value_residual` + `mtp_k=1` + `3:1` NoPE) | `3.32320` | `-0.03210` | `27.749` |
+| `gated_vr_mtp` (`G1` + `value_residual` + `mtp_k=1`) | `3.33289` | `-0.02241` | `28.019` |
+| `vr_mtp` (`value_residual` + `mtp_k=1`) | `3.33822` | `-0.01708` | `28.169` |
+| `nope_3to1` (`3:1` layer-wise NoPE) | `3.34088` | `-0.01442` | `28.244` |
+| `canon_conv4` (doc-isolated causal `conv1d k=4`) | `3.34368` | `-0.01162` | `28.323` |
+| `value_residual` | `3.34458` | `-0.01072` | `28.349` |
+| `gated_attn` (`G1` iso-parameter) | `3.34947` | `-0.00583` | `28.488` |
+| `baseline` (`ReLU² + QK-Norm + RoPE + Muon`) | `3.35530` | `0.00000` | `28.654` |
 
-The final `1.19B` recipe stacks every addition above on the baseline: `G1` gated attention, `value_residual`, `mtp_k=1`, `3:1` NoPE, and `canon_conv4`.
+The final `1.19B` recipe is the top row: `G1` gated attention, `value_residual`, `mtp_k=1`, `3:1` NoPE, and `canon_conv4` stacked on the baseline.
 
 ---
 
