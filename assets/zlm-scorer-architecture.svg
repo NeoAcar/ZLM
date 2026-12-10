@@ -1,14 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 860" width="880" role="img" aria-label="ModernBERT-TR corpus scorer: head-middle-tail excerpt, 22-layer encoder, masked mean pooling, four calibrated heads for quality, NSFW, genre and topic">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 860" width="880" role="img" aria-label="ModernBERT-TR corpus scorer: head-middle-tail excerpt, 22-layer encoder, masked mean pooling, four parallel heads (LayerNorm, Linear, ReLU squared, Linear) for quality, NSFW, genre and topic">
   <defs>
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 1 L10 5 L0 9 z" style="fill:var(--ink)" />
     </marker>
   </defs>
   <style>
-    svg { --page:#ffffff; --panel:#d9dce0; --inner:#ddd3f7; --box:#ffffff; --ink:#1f2328; --attn:#4b5260;
+    svg { --page:#ffffff; --panel:#d9dce0; --inner:#ddd3f7; --inner2:#c9bbef; --box:#ffffff; --ink:#1f2328; --attn:#4b5260;
           --acc:#6d28d9; --mute:#59636e; }
     @media (prefers-color-scheme: dark) {
-      svg { --page:#0d1117; --panel:#262c36; --inner:#2e2350; --box:#0d1117; --ink:#e6edf3; --attn:#6b7280;
+      svg { --page:#0d1117; --panel:#262c36; --inner:#2e2350; --inner2:#3a2d66; --box:#0d1117; --ink:#e6edf3; --attn:#6b7280;
             --acc:#b69cff; --mute:#9198a1; }
     }
     text { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif; fill: var(--ink); }
@@ -16,104 +16,109 @@
     .title { font-size: 40px; font-weight: 800; fill: var(--acc); }
     .b { font-size: 15px; }
     .s { font-size: 14px; fill: var(--mute); }
-    .out { font-size: 19px; font-weight: 700; fill: var(--acc); }
+    .out { font-size: 18px; font-weight: 700; fill: var(--acc); }
     .call { font-size: 18px; font-weight: 700; }
     .hl { fill: var(--acc); }
     .box { fill: var(--box); stroke: var(--ink); stroke-width: 1.6; }
-    .cal { fill: var(--box); stroke: var(--acc); stroke-width: 2.4; }
     .wire { stroke: var(--ink); stroke-width: 2; fill: none; }
+    .dots { stroke: var(--ink); stroke-width: 3; stroke-dasharray: 2 5; stroke-linecap: round; fill: none; }
   </style>
 
   <rect width="880" height="860" rx="12" fill="var(--page)" />
-  <text x="440" y="54" text-anchor="middle" class="title">ModernBERT-TR scorer</text>
+  <text x="440" y="50" text-anchor="middle" class="title">ModernBERT-TR scorer</text>
 
-  <rect x="20" y="80" width="840" height="644" rx="34" style="fill:var(--panel)" />
+  <!-- ===== outputs ===== -->
+  <rect x="85" y="84" width="170" height="60" rx="10" class="box" />
+  <text x="170" y="110" text-anchor="middle" class="out">Quality</text>
+  <text x="170" y="132" text-anchor="middle" class="s">score 0–5</text>
+  <rect x="265" y="84" width="170" height="60" rx="10" class="box" />
+  <text x="350" y="110" text-anchor="middle" class="out">NSFW</text>
+  <text x="350" y="132" text-anchor="middle" class="s">probability</text>
+  <rect x="445" y="84" width="170" height="60" rx="10" class="box" />
+  <text x="530" y="110" text-anchor="middle" class="out">Genre</text>
+  <text x="530" y="132" text-anchor="middle" class="s">10 classes</text>
+  <rect x="625" y="84" width="170" height="60" rx="10" class="box" />
+  <text x="710" y="110" text-anchor="middle" class="out">Topic</text>
+  <text x="710" y="132" text-anchor="middle" class="s">15 classes</text>
 
-  <!-- ===== four heads ===== -->
-  <g id="heads">
-    <!-- quality -->
-    <rect x="46" y="98" width="176" height="320" rx="22" style="fill:var(--inner)" />
-    <text x="134" y="128" text-anchor="middle" class="out">Quality</text>
-    <text x="134" y="150" text-anchor="middle" class="s">6 levels → score 0–5</text>
-    <rect x="56" y="166" width="156" height="32" rx="9" class="cal" /><text x="134" y="187" text-anchor="middle" class="b">Temperature</text>
-    <rect x="56" y="218" width="156" height="32" rx="9" class="box" /><text x="134" y="239" text-anchor="middle" class="b">Linear 512 → 6</text>
-    <rect x="56" y="270" width="156" height="32" rx="9" class="box" /><text x="134" y="291" text-anchor="middle" class="b">ReLU² + dropout</text>
-    <rect x="56" y="322" width="156" height="32" rx="9" class="box" /><text x="134" y="343" text-anchor="middle" class="b">Linear 768 → 512</text>
-    <rect x="56" y="374" width="156" height="32" rx="9" class="box" /><text x="134" y="395" text-anchor="middle" class="b">LayerNorm</text>
-    <path d="M134 374 V356 M134 322 V304 M134 270 V252 M134 218 V200" class="wire" />
+  <!-- panel -->
+  <rect x="230" y="170" width="420" height="484" rx="34" style="fill:var(--panel)" />
 
-    <!-- nsfw -->
-    <rect x="250" y="98" width="176" height="320" rx="22" style="fill:var(--inner)" />
-    <text x="338" y="128" text-anchor="middle" class="out">NSFW</text>
-    <text x="338" y="150" text-anchor="middle" class="s">probability 0–1</text>
-    <rect x="260" y="166" width="156" height="32" rx="9" class="cal" /><text x="338" y="187" text-anchor="middle" class="b">Platt scaling</text>
-    <rect x="260" y="218" width="156" height="32" rx="9" class="box" /><text x="338" y="239" text-anchor="middle" class="b">Linear 512 → 1</text>
-    <rect x="260" y="270" width="156" height="32" rx="9" class="box" /><text x="338" y="291" text-anchor="middle" class="b">ReLU² + dropout</text>
-    <rect x="260" y="322" width="156" height="32" rx="9" class="box" /><text x="338" y="343" text-anchor="middle" class="b">Linear 768 → 512</text>
-    <rect x="260" y="374" width="156" height="32" rx="9" class="box" /><text x="338" y="395" text-anchor="middle" class="b">LayerNorm</text>
-    <path d="M338 374 V356 M338 322 V304 M338 270 V252 M338 218 V200" class="wire" />
+  <!-- fan-out from heads to outputs -->
+  <path d="M440 192 V158 H170 V146" class="wire" marker-end="url(#ah)" />
+  <path d="M440 158 H350 V146" class="wire" marker-end="url(#ah)" />
+  <path d="M440 158 H530 V146" class="wire" marker-end="url(#ah)" />
+  <path d="M440 158 H710 V146" class="wire" marker-end="url(#ah)" />
 
-    <!-- genre -->
-    <rect x="454" y="98" width="176" height="320" rx="22" style="fill:var(--inner)" />
-    <text x="542" y="128" text-anchor="middle" class="out">Genre</text>
-    <text x="542" y="150" text-anchor="middle" class="s">10 classes</text>
-    <rect x="464" y="166" width="156" height="32" rx="9" class="cal" /><text x="542" y="187" text-anchor="middle" class="b">Temperature</text>
-    <rect x="464" y="218" width="156" height="32" rx="9" class="box" /><text x="542" y="239" text-anchor="middle" class="b">Linear 512 → 10</text>
-    <rect x="464" y="270" width="156" height="32" rx="9" class="box" /><text x="542" y="291" text-anchor="middle" class="b">ReLU² + dropout</text>
-    <rect x="464" y="322" width="156" height="32" rx="9" class="box" /><text x="542" y="343" text-anchor="middle" class="b">Linear 768 → 512</text>
-    <rect x="464" y="374" width="156" height="32" rx="9" class="box" /><text x="542" y="395" text-anchor="middle" class="b">LayerNorm</text>
-    <path d="M542 374 V356 M542 322 V304 M542 270 V252 M542 218 V200" class="wire" />
+  <!-- stacked head cards -->
+  <rect x="340" y="194" width="240" height="236" rx="22" style="fill:var(--inner2)" />
+  <rect x="330" y="204" width="240" height="236" rx="22" style="fill:var(--inner2);stroke:var(--page);stroke-width:2" />
+  <rect x="320" y="214" width="240" height="236" rx="22" style="fill:var(--inner);stroke:var(--page);stroke-width:2" />
+  <text x="306" y="342" text-anchor="end" style="font-size:26px;font-weight:600;fill:var(--acc)">4 ×</text>
+  <path d="M320 286 q-12 0 -12 12 v8 q0 8 -8 8 q8 0 8 8 v8 q0 12 12 12" class="wire" transform="translate(0,10)" />
 
-    <!-- topic -->
-    <rect x="658" y="98" width="176" height="320" rx="22" style="fill:var(--inner)" />
-    <text x="746" y="128" text-anchor="middle" class="out">Topic</text>
-    <text x="746" y="150" text-anchor="middle" class="s">15 classes</text>
-    <rect x="668" y="166" width="156" height="32" rx="9" class="cal" /><text x="746" y="187" text-anchor="middle" class="b">Temperature</text>
-    <rect x="668" y="218" width="156" height="32" rx="9" class="box" /><text x="746" y="239" text-anchor="middle" class="b">Linear 512 → 15</text>
-    <rect x="668" y="270" width="156" height="32" rx="9" class="box" /><text x="746" y="291" text-anchor="middle" class="b">ReLU² + dropout</text>
-    <rect x="668" y="322" width="156" height="32" rx="9" class="box" /><text x="746" y="343" text-anchor="middle" class="b">Linear 768 → 512</text>
-    <rect x="668" y="374" width="156" height="32" rx="9" class="box" /><text x="746" y="395" text-anchor="middle" class="b">LayerNorm</text>
-    <path d="M746 374 V356 M746 322 V304 M746 270 V252 M746 218 V200" class="wire" />
-  </g>
+  <rect x="340" y="230" width="200" height="34" rx="9" class="box" />
+  <text x="440" y="252" text-anchor="middle" class="b">Linear 512 → <tspan class="hl" style="font-weight:700">n</tspan></text>
+  <path d="M440 290 V266" class="wire" marker-end="url(#ah)" />
+  <rect x="340" y="290" width="200" height="34" rx="9" class="box" />
+  <text x="440" y="312" text-anchor="middle" class="b">ReLU²</text>
+  <path d="M440 350 V326" class="wire" marker-end="url(#ah)" />
+  <rect x="340" y="350" width="200" height="34" rx="9" class="box" />
+  <text x="440" y="372" text-anchor="middle" class="b">Linear 768 → 512</text>
+  <path d="M440 404 V386" class="wire" marker-end="url(#ah)" />
+  <rect x="340" y="404" width="200" height="34" rx="9" class="box" />
+  <text x="440" y="426" text-anchor="middle" class="b">LayerNorm</text>
 
-  <!-- pooling fan-out -->
-  <path d="M440 456 V438 H134 V409" class="wire" marker-end="url(#ah)" />
-  <path d="M440 438 H338 V409" class="wire" marker-end="url(#ah)" />
-  <path d="M440 438 H542 V409" class="wire" marker-end="url(#ah)" />
-  <path d="M440 438 H746 V409" class="wire" marker-end="url(#ah)" />
-  <rect x="330" y="456" width="220" height="34" rx="9" class="box" />
-  <text x="440" y="478" text-anchor="middle" class="b">Masked mean pooling</text>
+  <!-- pooling -->
+  <path d="M440 484 V452" class="wire" marker-end="url(#ah)" />
+  <rect x="330" y="484" width="220" height="34" rx="9" class="box" />
+  <text x="440" y="506" text-anchor="middle" class="b">Masked mean pooling</text>
 
   <!-- encoder -->
-  <path d="M440 534 V492" class="wire" marker-end="url(#ah)" />
-  <rect x="300" y="534" width="280" height="76" rx="10" style="fill:var(--attn);stroke:var(--ink);stroke-width:1.6" />
-  <text x="440" y="566" text-anchor="middle" style="font-size:17px;font-weight:600;fill:#ffffff">ModernBERT-TR encoder</text>
-  <text x="440" y="590" text-anchor="middle" style="font-size:14px;fill:#e6e8eb">22 layers · hidden 768</text>
-  <text x="44" y="562" class="call">Initialized from</text>
-  <text x="44" y="586" class="call hl" style="font-size:16px">modernbert-tr-base</text>
-  <text x="604" y="562" class="call">Full fine-tune</text>
-  <text x="604" y="586" class="call"><tspan class="hl">LP-FT</tspan> + <tspan class="hl">LLRD</tspan></text>
+  <path d="M440 552 V520" class="wire" marker-end="url(#ah)" />
+  <rect x="300" y="552" width="280" height="76" rx="10" style="fill:var(--attn);stroke:var(--ink);stroke-width:1.6" />
+  <text x="440" y="584" text-anchor="middle" style="font-size:17px;font-weight:600;fill:#ffffff">ModernBERT-TR encoder</text>
+  <text x="440" y="608" text-anchor="middle" style="font-size:14px;fill:#e6e8eb">22 layers · hidden 768</text>
 
   <!-- tokens -->
-  <path d="M440 664 V612" class="wire" marker-end="url(#ah)" />
-  <rect x="230" y="664" width="420" height="36" rx="9" class="box" />
-  <text x="440" y="687" text-anchor="middle" class="mono" style="font-size:15px">[CLS] head · middle · tail [SEP]</text>
-  <text x="666" y="688" class="call" style="font-size:16px">≤ <tspan class="hl">512</tspan> tokens</text>
+  <path d="M440 682 V630" class="wire" marker-end="url(#ah)" />
+  <rect x="240" y="682" width="400" height="36" rx="9" class="box" />
+  <text x="440" y="705" text-anchor="middle" class="mono" style="font-size:15px">[CLS] head · middle · tail [SEP]</text>
 
   <!-- document strip -->
-  <rect x="230" y="748" width="420" height="22" rx="5" style="fill:var(--panel)" />
-  <rect x="230" y="748" width="56" height="22" rx="5" style="fill:var(--acc)" />
-  <rect x="412" y="748" width="56" height="22" style="fill:var(--acc)" />
-  <rect x="594" y="748" width="56" height="22" rx="5" style="fill:var(--acc)" />
-  <path d="M258 746 V702" class="wire" marker-end="url(#ah)" />
-  <path d="M440 746 V702" class="wire" marker-end="url(#ah)" />
-  <path d="M622 746 V702" class="wire" marker-end="url(#ah)" />
-  <text x="258" y="792" text-anchor="middle" class="s">⅓</text>
-  <text x="440" y="792" text-anchor="middle" class="s">⅓</text>
-  <text x="622" y="792" text-anchor="middle" class="s">⅓</text>
-  <text x="440" y="828" text-anchor="middle" class="mono" style="font-size:16px">Turkish document (any length)</text>
+  <rect x="240" y="764" width="400" height="22" rx="5" style="fill:var(--panel)" />
+  <rect x="240" y="764" width="54" height="22" rx="5" style="fill:var(--acc)" />
+  <rect x="413" y="764" width="54" height="22" style="fill:var(--acc)" />
+  <rect x="586" y="764" width="54" height="22" rx="5" style="fill:var(--acc)" />
+  <path d="M267 762 V720" class="wire" marker-end="url(#ah)" />
+  <path d="M440 762 V720" class="wire" marker-end="url(#ah)" />
+  <path d="M613 762 V720" class="wire" marker-end="url(#ah)" />
+  <text x="267" y="806" text-anchor="middle" class="s">⅓</text>
+  <text x="440" y="806" text-anchor="middle" class="s">⅓</text>
+  <text x="613" y="806" text-anchor="middle" class="s">⅓</text>
+  <text x="440" y="840" text-anchor="middle" class="mono" style="font-size:16px">Turkish document (any length)</text>
 
-  <!-- legend -->
-  <rect x="44" y="626" width="30" height="20" rx="6" class="cal" />
-  <text x="84" y="641" class="s">calibrated on 20K held-out docs</text>
+  <!-- ===== callouts ===== -->
+  <path d="M542 247 L664 232" class="dots" />
+  <text x="672" y="226" class="call">Output size <tspan class="hl">n</tspan></text>
+  <text x="672" y="252" class="call"><tspan class="hl">6</tspan> · <tspan class="hl">1</tspan> · <tspan class="hl">10</tspan> · <tspan class="hl">15</tspan></text>
+
+  <path d="M542 307 L664 316" class="dots" />
+  <text x="672" y="322" class="call">Dropout <tspan class="hl">0.1</tspan></text>
+
+  <path d="M104 186 L122 150" class="dots" />
+  <text x="16" y="208" class="call">Post-hoc</text>
+  <text x="16" y="234" class="call">calibration:</text>
+  <text x="16" y="260" class="call"><tspan class="hl">temperature</tspan>,</text>
+  <text x="16" y="286" class="call"><tspan class="hl">Platt</tspan> for NSFW</text>
+
+  <text x="16" y="338" class="call">Same structure,</text>
+  <text x="16" y="364" class="call">separate weights</text>
+
+  <text x="16" y="580" class="call">Initialized from</text>
+  <text x="16" y="604" class="call hl" style="font-size:16px">modernbert-tr-base</text>
+  <text x="664" y="580" class="call">Full fine-tune</text>
+  <text x="664" y="604" class="call"><tspan class="hl">LP-FT</tspan> + <tspan class="hl">LLRD</tspan></text>
+
+  <text x="656" y="706" class="call" style="font-size:16px">≤ <tspan class="hl">512</tspan> tokens</text>
 </svg>

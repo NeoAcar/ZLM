@@ -36,24 +36,6 @@
 
 ---
 
-## Corpus Scorer
-
-A `Qwen3.5-9B` teacher labels a `600K` stratified sample; a calibrated 4-head [`ModernBERT-TR`](https://huggingface.co/137N/modernbert-tr-corpus-scorer) student learns its soft labels and scores all `110.34M` documents.
-
-<p align="center">
-  <img src="assets/zlm-scorer-distillation.svg" alt="Scorer distillation: teacher labels, train/calibration/test split, student, calibration, full-corpus scoring" width="100%" />
-</p>
-
-<p align="center">
-  <img src="assets/zlm-scorer-architecture.svg" alt="ModernBERT-TR scorer architecture with four calibrated heads" width="100%" />
-</p>
-
-<p align="center">
-  <img src="assets/zlm-scorer-eval.svg" alt="Scorer held-out evaluation on 20,000 documents" width="100%" />
-</p>
-
----
-
 ## Model Architecture
 
 <p align="center">
@@ -85,6 +67,24 @@ A `Qwen3.5-9B` teacher labels a `600K` stratified sample; a calibrated 4-head [`
 | `baseline` (`ReLU² + QK-Norm + RoPE + Muon`) | `3.35530` | `0.00000` | `28.654` |
 
 The final `1.19B` recipe is the top row: `G1` gated attention, `value_residual`, `mtp_k=1`, `3:1` NoPE, and `canon_conv4` stacked on the baseline.
+
+---
+
+## Corpus Scorer
+
+A `Qwen3.5-9B` teacher labels a `600K` stratified sample; a calibrated 4-head [`ModernBERT-TR`](https://huggingface.co/137N/modernbert-tr-corpus-scorer) student learns its soft labels and scores all `110.34M` documents.
+
+<p align="center">
+  <img src="assets/zlm-scorer-distillation.svg" alt="Scorer distillation: teacher labels, train/calibration/test split, student, calibration, full-corpus scoring" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/zlm-scorer-architecture.svg" alt="ModernBERT-TR scorer architecture with four calibrated heads" width="100%" />
+</p>
+
+<p align="center">
+  <img src="assets/zlm-scorer-eval.svg" alt="Scorer held-out evaluation on 20,000 documents" width="100%" />
+</p>
 
 ---
 
