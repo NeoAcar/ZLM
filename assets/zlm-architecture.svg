@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 660" width="880" role="img" aria-label="ZLM 1.19B decoder: 24 pre-norm blocks with GQA attention and ReLU-squared MLP, plus configuration table">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 660" width="880" role="img" aria-label="ZLM 1.19B decoder: 24 pre-norm blocks with canon convolutions, gated GQA attention with value residual and 3:1 RoPE/NoPE, ReLU-squared MLP, tied LM head and MTP head">
   <defs>
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 1 L10 5 L0 9 z" fill="#8c959f" />
@@ -6,10 +6,10 @@
   </defs>
   <style>
     svg { --bg:#ffffff; --card:#f6f8fa; --line:#d1d9e0; --fg:#1f2328; --mute:#59636e;
-          --attn:#1d4ed8; --mlp:#b45309; --head:#15803d; --opt:#6d28d9; }
+          --attn:#1d4ed8; --mlp:#b45309; --head:#15803d; --opt:#7c3aed; }
     @media (prefers-color-scheme: dark) {
       svg { --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --mute:#9198a1;
-            --attn:#60a5fa; --mlp:#fbbf24; --head:#4ade80; --opt:#a78bfa; }
+            --attn:#60a5fa; --mlp:#fbbf24; --head:#4ade80; --opt:#c4b5fd; }
     }
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--fg); }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
@@ -17,6 +17,7 @@
     .sub { font-size: 15px; fill: var(--mute); }
     .t { font-size: 17px; font-weight: 600; }
     .s { font-size: 14px; fill: var(--mute); }
+    .o { font-size: 14px; fill: var(--opt); font-weight: 600; }
     .k { font-size: 15px; fill: var(--mute); }
     .v { font-size: 15px; font-weight: 600; }
     .box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
@@ -30,85 +31,84 @@
   <text x="32" y="74" class="sub">Dense pre-norm Transformer trained on packed, document-isolated sequences</text>
 
   <!-- ===== left: block diagram ===== -->
-  <!-- input -->
   <rect x="32" y="100" width="440" height="48" rx="8" class="box" />
   <text x="252" y="130" text-anchor="middle" class="t">Token embedding <tspan class="s">(65,536 × 2048, tied)</tspan></text>
 
   <!-- residual stream -->
-  <line x1="80" y1="148" x2="80" y2="460" class="wire" />
+  <path d="M80 148 V510" class="wire" marker-end="url(#ah)" />
 
   <!-- block frame -->
-  <rect x="32" y="172" width="440" height="268" rx="10" fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="6 5" />
-  <text x="456" y="198" text-anchor="end" class="mono t" style="fill:var(--mute)">× 24</text>
+  <rect x="32" y="172" width="440" height="316" rx="10" fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="6 5" />
+  <text x="456" y="192" text-anchor="end" class="mono t" style="fill:var(--mute)">× 24</text>
 
   <!-- attention sublayer -->
   <path d="M80 236 H112" class="wire" marker-end="url(#ah)" />
-  <rect x="114" y="218" width="96" height="36" rx="6" class="box" />
-  <text x="162" y="241" text-anchor="middle" class="s" style="fill:var(--fg)">RMSNorm</text>
-  <path d="M210 236 H232" class="wire" marker-end="url(#ah)" />
-  <rect x="234" y="208" width="222" height="92" rx="8" fill="var(--card)" stroke="var(--attn)" stroke-width="2" />
-  <text x="250" y="234" class="t" style="fill:var(--attn)">Attention</text>
-  <text x="250" y="258" class="s">GQA: 16 query / 4 KV heads</text>
-  <text x="250" y="280" class="s">QK-norm · RoPE · varlen flash</text>
-  <path d="M345 300 V320 H94" class="wire" marker-end="url(#ah)" />
-  <circle cx="80" cy="320" r="12" fill="var(--bg)" stroke="#8c959f" stroke-width="2" />
-  <path d="M74 320 H86 M80 314 V326" stroke="#8c959f" stroke-width="2" />
+  <rect x="114" y="208" width="110" height="56" rx="6" class="box" />
+  <text x="169" y="231" text-anchor="middle" class="s" style="fill:var(--fg)">RMSNorm</text>
+  <text x="169" y="253" text-anchor="middle" class="o">+ canon conv</text>
+  <path d="M224 236 H244" class="wire" marker-end="url(#ah)" />
+  <rect x="246" y="200" width="210" height="160" rx="8" fill="var(--card)" stroke="var(--attn)" stroke-width="2" />
+  <text x="262" y="226" class="t" style="fill:var(--attn)">Attention</text>
+  <text x="262" y="250" class="s">GQA: 16 q / 4 KV heads</text>
+  <text x="262" y="272" class="s">QK-norm · varlen flash</text>
+  <text x="262" y="296" class="o">RoPE, NoPE every 4th</text>
+  <text x="262" y="318" class="o">value residual (layer 0)</text>
+  <text x="262" y="340" class="o">sigmoid output gate</text>
+  <path d="M351 360 V376 H94" class="wire" marker-end="url(#ah)" />
+  <circle cx="80" cy="376" r="12" fill="var(--bg)" stroke="#8c959f" stroke-width="2" />
+  <path d="M74 376 H86 M80 370 V382" stroke="#8c959f" stroke-width="2" />
 
   <!-- mlp sublayer -->
-  <path d="M80 356 H112" class="wire" marker-end="url(#ah)" />
-  <rect x="114" y="338" width="96" height="36" rx="6" class="box" />
-  <text x="162" y="361" text-anchor="middle" class="s" style="fill:var(--fg)">RMSNorm</text>
-  <path d="M210 356 H232" class="wire" marker-end="url(#ah)" />
-  <rect x="234" y="334" width="222" height="72" rx="8" fill="var(--card)" stroke="var(--mlp)" stroke-width="2" />
-  <text x="250" y="360" class="t" style="fill:var(--mlp)">MLP · ReLU²</text>
-  <text x="250" y="384" class="s">2048 → 8192 → 2048</text>
-  <path d="M345 406 V420 H94" class="wire" marker-end="url(#ah)" />
-  <circle cx="80" cy="420" r="12" fill="var(--bg)" stroke="#8c959f" stroke-width="2" />
-  <path d="M74 420 H86 M80 414 V426" stroke="#8c959f" stroke-width="2" />
+  <path d="M80 416 H112" class="wire" marker-end="url(#ah)" />
+  <rect x="114" y="388" width="110" height="56" rx="6" class="box" />
+  <text x="169" y="411" text-anchor="middle" class="s" style="fill:var(--fg)">RMSNorm</text>
+  <text x="169" y="433" text-anchor="middle" class="o">+ canon conv</text>
+  <path d="M224 416 H244" class="wire" marker-end="url(#ah)" />
+  <rect x="246" y="388" width="210" height="64" rx="8" fill="var(--card)" stroke="var(--mlp)" stroke-width="2" />
+  <text x="262" y="414" class="t" style="fill:var(--mlp)">MLP · ReLU²</text>
+  <text x="262" y="438" class="s">2048 → 7168 → 2048</text>
+  <path d="M351 452 V466 H94" class="wire" marker-end="url(#ah)" />
+  <circle cx="80" cy="466" r="12" fill="var(--bg)" stroke="#8c959f" stroke-width="2" />
+  <path d="M74 466 H86 M80 460 V472" stroke="#8c959f" stroke-width="2" />
 
-  <!-- output -->
-  <path d="M80 432 V458" class="wire" marker-end="url(#ah)" />
-  <rect x="32" y="460" width="440" height="48" rx="8" fill="var(--card)" stroke="var(--head)" stroke-width="2" />
-  <text x="252" y="490" text-anchor="middle" class="t">RMSNorm → LM head <tspan class="s">(tied to embedding)</tspan></text>
+  <!-- heads -->
+  <path d="M80 496 H362 V510" class="wire" stroke-dasharray="5 4" marker-end="url(#ah)" />
+  <rect x="32" y="512" width="250" height="64" rx="8" fill="var(--card)" stroke="var(--head)" stroke-width="2" />
+  <text x="48" y="538" class="t">RMSNorm → LM head</text>
+  <text x="48" y="562" class="s">tied to embedding</text>
+  <rect x="296" y="512" width="176" height="64" rx="8" fill="var(--card)" stroke="var(--opt)" stroke-width="2" stroke-dasharray="6 4" />
+  <text x="312" y="538" class="t" style="fill:var(--opt)">MTP head</text>
+  <text x="312" y="562" class="s">k=1, training only</text>
 
-  <!-- ablation toggles -->
-  <text x="32" y="546" class="s" style="fill:var(--fg);font-weight:600">Ablation switches (off in baseline)</text>
-  <g class="mono">
-    <rect x="32" y="560" width="112" height="32" rx="16" fill="none" stroke="var(--opt)" stroke-width="1.5" stroke-dasharray="4 3" />
-    <text x="88" y="581" text-anchor="middle" class="s" style="fill:var(--opt)">attn gate</text>
-    <rect x="154" y="560" width="148" height="32" rx="16" fill="none" stroke="var(--opt)" stroke-width="1.5" stroke-dasharray="4 3" />
-    <text x="228" y="581" text-anchor="middle" class="s" style="fill:var(--opt)">value residual</text>
-    <rect x="312" y="560" width="160" height="32" rx="16" fill="none" stroke="var(--opt)" stroke-width="1.5" stroke-dasharray="4 3" />
-    <text x="392" y="581" text-anchor="middle" class="s" style="fill:var(--opt)">MTP head (k=1)</text>
-    <rect x="32" y="600" width="210" height="32" rx="16" fill="none" stroke="var(--opt)" stroke-width="1.5" stroke-dasharray="4 3" />
-    <text x="137" y="621" text-anchor="middle" class="s" style="fill:var(--opt)">NoPE every 4th layer</text>
-    <rect x="252" y="600" width="148" height="32" rx="16" fill="none" stroke="var(--opt)" stroke-width="1.5" stroke-dasharray="4 3" />
-    <text x="326" y="621" text-anchor="middle" class="s" style="fill:var(--opt)">canon conv k=4</text>
-  </g>
+  <!-- legend -->
+  <rect x="32" y="604" width="14" height="14" rx="3" fill="var(--opt)" />
+  <text x="56" y="616" class="s">added on top of the baseline after the Stage 7 ablations</text>
 
   <!-- ===== right: configuration ===== -->
   <text x="520" y="128" class="t">Configuration</text>
   <g>
     <text x="520" y="168" class="k">Parameters</text><text x="848" y="168" text-anchor="end" class="mono v">1.19B</text>
     <line x1="520" y1="182" x2="848" y2="182" class="rule" />
-    <text x="520" y="208" class="k">Layers</text><text x="848" y="208" text-anchor="end" class="mono v">24</text>
+    <text x="520" y="208" class="k">MTP head (train only)</text><text x="848" y="208" text-anchor="end" class="mono v">+52M</text>
     <line x1="520" y1="222" x2="848" y2="222" class="rule" />
-    <text x="520" y="248" class="k">Hidden size</text><text x="848" y="248" text-anchor="end" class="mono v">2,048</text>
+    <text x="520" y="248" class="k">Layers</text><text x="848" y="248" text-anchor="end" class="mono v">24</text>
     <line x1="520" y1="262" x2="848" y2="262" class="rule" />
-    <text x="520" y="288" class="k">Heads (Q / KV)</text><text x="848" y="288" text-anchor="end" class="mono v">16 / 4</text>
+    <text x="520" y="288" class="k">Hidden size</text><text x="848" y="288" text-anchor="end" class="mono v">2,048</text>
     <line x1="520" y1="302" x2="848" y2="302" class="rule" />
-    <text x="520" y="328" class="k">Head dim</text><text x="848" y="328" text-anchor="end" class="mono v">128</text>
+    <text x="520" y="328" class="k">Heads (Q / KV)</text><text x="848" y="328" text-anchor="end" class="mono v">16 / 4</text>
     <line x1="520" y1="342" x2="848" y2="342" class="rule" />
-    <text x="520" y="368" class="k">MLP size</text><text x="848" y="368" text-anchor="end" class="mono v">8,192</text>
+    <text x="520" y="368" class="k">Head dim</text><text x="848" y="368" text-anchor="end" class="mono v">128</text>
     <line x1="520" y1="382" x2="848" y2="382" class="rule" />
-    <text x="520" y="408" class="k">Vocabulary</text><text x="848" y="408" text-anchor="end" class="mono v">65,536</text>
+    <text x="520" y="408" class="k">MLP size</text><text x="848" y="408" text-anchor="end" class="mono v">7,168</text>
     <line x1="520" y1="422" x2="848" y2="422" class="rule" />
-    <text x="520" y="448" class="k">Context</text><text x="848" y="448" text-anchor="end" class="mono v">4K → 16K (YaRN)</text>
+    <text x="520" y="448" class="k">Canon kernel</text><text x="848" y="448" text-anchor="end" class="mono v">4</text>
     <line x1="520" y1="462" x2="848" y2="462" class="rule" />
-    <text x="520" y="488" class="k">RoPE θ</text><text x="848" y="488" text-anchor="end" class="mono v">10,000</text>
+    <text x="520" y="488" class="k">Vocabulary</text><text x="848" y="488" text-anchor="end" class="mono v">65,536</text>
     <line x1="520" y1="502" x2="848" y2="502" class="rule" />
-    <text x="520" y="528" class="k">Optimizer</text><text x="848" y="528" text-anchor="end" class="mono v">Muon + AdamW</text>
+    <text x="520" y="528" class="k">Context</text><text x="848" y="528" text-anchor="end" class="mono v">4K → 16K (YaRN)</text>
+    <line x1="520" y1="542" x2="848" y2="542" class="rule" />
+    <text x="520" y="568" class="k">Optimizer</text><text x="848" y="568" text-anchor="end" class="mono v">Muon + AdamW</text>
   </g>
-  <text x="520" y="580" class="s">Positions reset at every &lt;|bos|&gt;; attention</text>
-  <text x="520" y="602" class="s">never crosses document boundaries.</text>
+  <text x="520" y="608" class="s">Positions reset at every &lt;|bos|&gt;; attention</text>
+  <text x="520" y="630" class="s">never crosses document boundaries.</text>
 </svg>
