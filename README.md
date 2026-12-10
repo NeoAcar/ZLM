@@ -64,7 +64,7 @@
 | `gated_attn` (`G1` iso-parameter) | `3.34947` | `-0.00583` | `28.488` | Eager `mb=8` (`70.3K tok/s`) |
 | `baseline` (`ReLU² + QK-Norm + RoPE + Muon`) | `3.35530` | `0.00000` | `28.654` | Eager `mb=8` (`71.4K tok/s`) |
 
-*(Wave 3 confirmation runs `gated_vr_mtp_nope` vs `gated_vr_mtp_nope_canon` in `2×` DDP on A100-80GB to finalize `canon_conv4` inclusion.)*
+The final `1.19B` recipe stacks every addition above on the baseline: `G1` gated attention, `value_residual`, `mtp_k=1`, `3:1` NoPE, and `canon_conv4`.
 
 ---
 
