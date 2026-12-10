@@ -30,6 +30,7 @@
   <text x="740" y="112" text-anchor="middle" class="mono ax">0.04</text>
   <line x1="740" y1="122" x2="740" y2="592" class="grid" />
   <line x1="300" y1="122" x2="300" y2="592" stroke="var(--mute)" stroke-width="1.5" />
+  <text x="32" y="112" style="font-size:14px;font-weight:600">Loss reduction vs. baseline →</text>
   <text x="848" y="112" text-anchor="end" class="ax">val loss</text>
 
   <g transform="translate(0,124)">
