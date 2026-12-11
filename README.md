@@ -63,6 +63,7 @@
 | `nope_3to1` (`3:1` layer-wise NoPE) | `3.34088` | `-0.01442` | `28.244` |
 | `canon_conv4` (doc-isolated causal `conv1d k=4`) | `3.34368` | `-0.01162` | `28.323` |
 | `value_residual` | `3.34458` | `-0.01072` | `28.349` |
+| `mtp_k1` (multi-token prediction, `k=1`) | `3.34824` | `-0.00706` | `28.453` |
 | `gated_attn` (`G1` iso-parameter) | `3.34947` | `-0.00583` | `28.488` |
 | `baseline` (`ReLU² + QK-Norm + RoPE + Muon`) | `3.35530` | `0.00000` | `28.654` |
 
