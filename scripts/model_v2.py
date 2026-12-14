@@ -12,6 +12,14 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
+zlm_kernels = None
+if torch.cuda.is_available() and importlib.util.find_spec("triton") is not None:
+    if __package__:
+        from . import zlm_kernels
+    elif importlib.util.find_spec("zlm_kernels") is not None:
+        import zlm_kernels
+
+
 _FLASH_ATTN_SPEC = importlib.util.find_spec("flash_attn")
 if _FLASH_ATTN_SPEC is not None:
     from flash_attn import flash_attn_varlen_func
@@ -153,6 +161,46 @@ def compute_doc_packing(
 
 
 @torch.compiler.disable
+def _compute_doc_packing_pair(
+    input_ids: Tensor,
+    bos_token_id: int = 0,
+) -> tuple[
+    tuple[Tensor, Tensor, _VarlenContext],
+    tuple[Tensor, Tensor, _VarlenContext],
+]:
+    """Compute main and MTP (input_ids[:, 1:]) doc packing with a single upfront host sync."""
+    batch, seqlen = input_ids.shape
+    device = input_ids.device
+    bos_mask = input_ids == bos_token_id
+
+    starts_m = bos_mask.clone()
+    starts_m[:, 0] = True
+    doc_m = torch.cumsum(starts_m.to(torch.int64), dim=1) - 1
+    t_idx = torch.arange(seqlen, device=device, dtype=torch.int64).unsqueeze(0).expand(batch, seqlen)
+    last_m, _ = torch.cummax(torch.where(starts_m, t_idx, -1), dim=1)
+    pos_m = t_idx - last_m
+    counts_m = torch.bincount(torch.cumsum(starts_m.reshape(-1).to(torch.int64), dim=0) - 1)
+    cu_m = F.pad(torch.cumsum(counts_m, dim=0), (1, 0)).to(torch.int32)
+
+    starts_p = bos_mask[:, 1:].clone()
+    starts_p[:, 0] = True
+    doc_p = torch.cumsum(starts_p.to(torch.int64), dim=1) - 1
+    t_idx_p = t_idx[:, :-1]
+    last_p, _ = torch.cummax(torch.where(starts_p, t_idx_p, -1), dim=1)
+    pos_p = t_idx_p - last_p
+    counts_p = torch.bincount(torch.cumsum(starts_p.reshape(-1).to(torch.int64), dim=0) - 1)
+    cu_p = F.pad(torch.cumsum(counts_p, dim=0), (1, 0)).to(torch.int32)
+
+    max_m_t = counts_m.max() if counts_m.numel() > 0 else input_ids.new_ones((), dtype=torch.int64)
+    max_p_t = counts_p.max() if counts_p.numel() > 0 else input_ids.new_ones((), dtype=torch.int64)
+    max_m, max_p = torch.stack((max_m_t, max_p_t)).tolist()
+    return (
+        (doc_m, pos_m, _VarlenContext(cu_seqlens=cu_m, max_seqlen=int(max_m))),
+        (doc_p, pos_p, _VarlenContext(cu_seqlens=cu_p, max_seqlen=int(max_p))),
+    )
+
+
+@torch.compiler.disable
 def _flash_varlen_attention(
     q: Tensor,
     k: Tensor,
@@ -184,6 +232,12 @@ def mask_cross_document_targets(
     return torch.where(targets == bos_token_id, ignore_index, targets)
 
 
+def loss_token_counts(targets: Tensor, bos_token_id: int) -> Tensor:
+    """Count valid targets for the main and two-token-ahead objectives."""
+    valid = (targets != bos_token_id) & (targets != -100)
+    return torch.stack((valid.sum(), (valid[..., :-1] & valid[..., 1:]).sum()))
+
+
 class RMSNorm(nn.Module):
     """Float32 RMS normalization with learnable weight."""
 
@@ -192,7 +246,20 @@ class RMSNorm(nn.Module):
         self.weight = nn.Parameter(torch.ones(dimension, dtype=torch.float32))
         self.eps = eps
 
-    def forward(self, x: Tensor) -> Tensor:
+    def forward(self, x: Tensor, *, for_projection: bool = False) -> Tensor:
+        if (
+            for_projection
+            and zlm_kernels is not None
+            and x.is_cuda
+            and x.shape[-1] in (128, 256, 512, 1024, 2048)
+            and torch.is_autocast_enabled("cuda")
+            and torch.get_autocast_dtype("cuda") == torch.bfloat16
+        ):
+            if x.ndim == 3 and x.stride(-1) == 1 and not x.is_contiguous():
+                return zlm_kernels.StridedRMSNorm.apply(x, self.weight, self.eps)
+            return zlm_kernels.RotaryNorm.apply(
+                x.contiguous().unsqueeze(2), self.weight, None, None, None, self.eps, False
+            ).squeeze(2)
         dtype = x.dtype
         values = x.float()
         values = values * torch.rsqrt(values.square().mean(dim=-1, keepdim=True) + self.eps)
@@ -301,6 +368,28 @@ class CanonConv1d(nn.Module):
         return acc
 
 
+class _CachedCast(torch.autograd.Function):
+    """Reuse detached BF16 matrices within a step, with new gradient edges for each microbatch."""
+
+    @staticmethod
+    def forward(ctx, *weights):
+        ctx.sizes = tuple(w.shape[0] for w in weights)
+        first = weights[0]
+        if torch.is_inference_mode_enabled():
+            return torch.cat([w.bfloat16() for w in weights]) if len(weights) > 1 else first.bfloat16()
+        key = tuple((w._version, w.data_ptr(), w.device) for w in weights)
+        cached = getattr(first, "_zlm_cast", None)
+        if cached is None or cached[0] != key:
+            matrix = torch.cat([w.bfloat16() for w in weights]) if len(weights) > 1 else first.bfloat16()
+            cached = (key, matrix)
+            first._zlm_cast = cached
+        return cached[1].detach()
+
+    @staticmethod
+    def backward(ctx, grad):
+        return grad.split(ctx.sizes)
+
+
 class AttentionV2(nn.Module):
     """GQA attention with QK-Norm, Value Residual, G1 Gate, NoPE/Partial-RoPE, and Flash varlen."""
 
@@ -347,18 +436,40 @@ class AttentionV2(nn.Module):
         varlen_ctx: _VarlenContext,
         v_first: Tensor | None,
         sdpa_mask: Tensor | None,
+        vf_slot: list[Tensor | None] | None = None,
     ) -> tuple[Tensor, Tensor]:
         batch, seqlen, _ = x.shape
-        q = self.q_proj(x).view(batch, seqlen, self.num_heads, self.head_dim)
-        k = self.k_proj(x).view(batch, seqlen, self.num_kv_heads, self.head_dim)
-        v = self.v_proj(x).view(batch, seqlen, self.num_kv_heads, self.head_dim)
+        packed = zlm_kernels is not None and x.is_cuda and x.dtype == torch.bfloat16 and self.use_gated
+        packed = packed and self.use_qk_norm and self.rotary_dim == self.head_dim and self.head_dim in (32, 64, 128)
+        grad_slot: list[Tensor | None] | None = None
+        packed_shape: tuple[int, ...] | None = None
+        if packed:
+            # Keep independent parameters and Muon updates, pack only the BF16 GEMM operands.
+            projections = (self.q_proj, self.k_proj, self.v_proj, self.gate_proj)
+            if zlm_kernels.can_direct_accum_grad():
+                qkvg = zlm_kernels.AccumLinear.apply(x, *(proj.weight for proj in projections))
+            else:
+                weight = _CachedCast.apply(*(proj.weight for proj in projections))
+                qkvg = F.linear(x, weight)
+            qkvg_view = qkvg.view(batch, seqlen, -1, self.head_dim)
+            packed_shape = tuple(qkvg_view.shape)
+            grad_slot = [None]
+            q, k, v, logits = zlm_kernels.PackedHeads.apply(
+                qkvg_view,
+                self.q_norm.weight, self.k_norm.weight, cos, sin, position_ids, self.q_norm.eps,
+                self.use_rope, self.num_heads, self.num_kv_heads, grad_slot
+            )
+        else:
+            q = self.q_proj(x).view(batch, seqlen, self.num_heads, self.head_dim)
+            k = self.k_proj(x).view(batch, seqlen, self.num_kv_heads, self.head_dim)
+            v = self.v_proj(x).view(batch, seqlen, self.num_kv_heads, self.head_dim)
 
-        if self.use_qk_norm:
-            q = self.q_norm(q)
-            k = self.k_norm(k)
-        if self.use_rope:
-            q = apply_rotary_pos(q, cos, sin, position_ids, self.rotary_dim)
-            k = apply_rotary_pos(k, cos, sin, position_ids, self.rotary_dim)
+            if self.use_qk_norm:
+                q = self.q_norm(q)
+                k = self.k_norm(k)
+            if self.use_rope:
+                q = apply_rotary_pos(q, cos, sin, position_ids, self.rotary_dim)
+                k = apply_rotary_pos(k, cos, sin, position_ids, self.rotary_dim)
 
         if self.layer_idx == 0 and v_first is None:
             v_first_out = v
@@ -367,7 +478,19 @@ class AttentionV2(nn.Module):
 
         if self.use_value_residual and v_first is not None:
             lam = torch.sigmoid(self.value_res_logit).to(v.dtype)
-            v = (1.0 - lam) * v + lam * v_first
+            if packed and v.stride() == v_first.stride():
+                v = zlm_kernels.MixValues.apply(
+                    v,
+                    v_first,
+                    lam,
+                    grad_slot,
+                    packed_shape,
+                    self.num_heads + self.num_kv_heads,
+                    vf_slot,
+                    self.layer_idx == 1,
+                )
+            else:
+                v = (1.0 - lam) * v + lam * v_first
 
         use_flash = (
             flash_attn_varlen_func is not None
@@ -389,10 +512,25 @@ class AttentionV2(nn.Module):
             ).transpose(1, 2)
 
         if self.use_gated:
-            gate = torch.sigmoid(self.gate_proj(x).view(batch, seqlen, self.num_heads, self.head_dim))
-            attended = attended * gate
+            if not packed:
+                logits = self.gate_proj(x).view(batch, seqlen, self.num_heads, self.head_dim)
+            if zlm_kernels is not None and attended.is_cuda and attended.dtype == torch.bfloat16 and attended.is_contiguous():
+                attended = zlm_kernels.AttentionGate.apply(
+                    attended,
+                    logits,
+                    grad_slot,
+                    packed_shape,
+                    self.num_heads + 2 * self.num_kv_heads,
+                )
+            else:
+                attended = attended * torch.sigmoid(logits)
 
-        return self.o_proj(attended.reshape(batch, seqlen, -1)), v_first_out
+        attended = attended.reshape(batch, seqlen, -1)
+        if packed:
+            if zlm_kernels.can_direct_accum_grad():
+                return zlm_kernels.AccumLinear.apply(attended, self.o_proj.weight), v_first_out
+            return F.linear(attended, _CachedCast.apply(self.o_proj.weight)), v_first_out
+        return self.o_proj(attended), v_first_out
 
 
 class ReLUSquaredMLP(nn.Module):
@@ -404,6 +542,14 @@ class ReLUSquaredMLP(nn.Module):
         self.down_proj = nn.Linear(intermediate_size, hidden_size, bias=False, dtype=torch.float32)
 
     def forward(self, x: Tensor) -> Tensor:
+        if zlm_kernels is not None and x.is_cuda and x.dtype == torch.bfloat16:
+            if zlm_kernels.can_direct_accum_grad():
+                if x.shape[-1] % 64 == 0 and self.up_proj.weight.shape[0] % 64 == 0:
+                    return zlm_kernels.FusedReLUSquaredMLP.apply(x, self.up_proj.weight, self.down_proj.weight)
+                h = zlm_kernels.AccumLinear.apply(x, self.up_proj.weight)
+                return zlm_kernels.AccumLinear.apply(zlm_kernels.ReluSquaredInplace.apply(h), self.down_proj.weight)
+            h = F.linear(x, _CachedCast.apply(self.up_proj.weight))
+            return F.linear(zlm_kernels.ReluSquaredInplace.apply(h), _CachedCast.apply(self.down_proj.weight))
         return self.down_proj(F.relu(self.up_proj(x)).square())
 
 
@@ -429,7 +575,7 @@ class DecoderBlockV2(nn.Module):
 
     def forward(
         self,
-        x: Tensor,
+        x: Tensor | tuple[Tensor, Tensor],
         cos: Tensor,
         sin: Tensor,
         doc_ids: Tensor,
@@ -437,10 +583,30 @@ class DecoderBlockV2(nn.Module):
         varlen_ctx: _VarlenContext,
         v_first: Tensor | None,
         sdpa_mask: Tensor | None,
-    ) -> tuple[Tensor, Tensor]:
-        h = self.attention_norm(x)
-        if self.use_canon:
-            h = h + self.attn_canon(h, doc_ids)
+        defer_mlp_add: bool = False,
+        vf_slot: list[Tensor | None] | None = None,
+    ) -> tuple[Tensor | tuple[Tensor, Tensor], Tensor]:
+        x, delta = x if isinstance(x, tuple) else (x, None)
+        fused = (
+            zlm_kernels is not None
+            and x.is_cuda
+            and self.use_canon
+            and self.attn_canon.kernel_size == 4
+            and x.is_contiguous()
+            and x.shape[-1] in (128, 256, 512, 1024, 2048)
+            and torch.is_autocast_enabled("cuda")
+            and torch.get_autocast_dtype("cuda") == torch.bfloat16
+        )
+        if fused:
+            h, x = zlm_kernels.NormCanon.apply(
+                x, self.attention_norm.weight, self.attn_canon.weight, position_ids, self.attention_norm.eps, delta, True
+            )
+        else:
+            if delta is not None:
+                x = x + delta
+            h = self.attention_norm(x)
+            if self.use_canon:
+                h = h + self.attn_canon(h, doc_ids)
         attn_out, v_first_out = self.attention(
             h,
             cos,
@@ -450,12 +616,23 @@ class DecoderBlockV2(nn.Module):
             varlen_ctx,
             v_first,
             sdpa_mask,
+            vf_slot=vf_slot,
         )
-        x = x + attn_out
+        add = attn_out if fused and x.dtype == torch.float32 else None
+        if add is None:
+            x = x + attn_out
 
-        m = self.mlp_norm(x)
-        if self.use_canon:
-            m = m + self.mlp_canon(m, doc_ids)
+        if fused:
+            m, x = zlm_kernels.NormCanon.apply(
+                x, self.mlp_norm.weight, self.mlp_canon.weight, position_ids, self.mlp_norm.eps, add, True
+            )
+        else:
+            m = self.mlp_norm(x)
+            if self.use_canon:
+                m = m + self.mlp_canon(m, doc_ids)
+        # The next block can add the MLP output while reading the residual for RMSNorm.
+        if defer_mlp_add and fused and x.dtype == torch.float32:
+            return (x, self.mlp(m)), v_first_out
         return x + self.mlp(m), v_first_out
 
 
@@ -477,6 +654,23 @@ def chunked_cross_entropy(
     t_flat = targets.reshape(-1)
     total_tokens = h_flat.shape[0]
     valid_count = (t_flat != ignore_index).sum().clamp(min=1).to(torch.float32)
+
+    vocab = weight.shape[0]
+    if (
+        zlm_kernels is not None
+        and h_flat.is_cuda
+        and torch.is_autocast_enabled("cuda")
+        and torch.get_autocast_dtype("cuda") == torch.bfloat16
+        and vocab > 0 and (vocab & (vocab - 1)) == 0
+        and 0 < chunk_tokens < 2**31 // vocab
+        # Keep at most 4 GiB of saved BF16 logits per loss, otherwise use the checkpoint path.
+        and total_tokens * vocab <= 2**31
+    ):
+        eff_chunk = min(max(chunk_tokens, 16384), 2**30 // vocab) if total_tokens >= 16384 else chunk_tokens
+        w_bf16 = _CachedCast.apply(weight) if weight.dtype == torch.float32 else weight.bfloat16()
+        return zlm_kernels.ProjectedLoss.apply(
+            h_flat.bfloat16(), w_bf16, t_flat.contiguous(), ignore_index, eff_chunk
+        ) / valid_count
 
     if total_tokens <= chunk_tokens:
         return _ce_loss_sum_chunk(h_flat, weight, t_flat, ignore_index) / valid_count
@@ -500,6 +694,18 @@ def chunked_cross_entropy(
             chunk_sum = _ce_loss_sum_chunk(h_slice, weight, t_slice, ignore_index)
         total_loss = total_loss + chunk_sum
     return total_loss / valid_count
+
+
+def _should_use_flash_varlen(tensor: Tensor, *, need_sdpa_mask: bool = False) -> bool:
+    """Return True when flash_attn_varlen_func will handle attention without a materialized mask."""
+    if need_sdpa_mask or flash_attn_varlen_func is None or not tensor.is_cuda:
+        return False
+    if tensor.dtype in (torch.bfloat16, torch.float16):
+        return True
+    return torch.is_autocast_enabled("cuda") and torch.get_autocast_dtype("cuda") in (
+        torch.bfloat16,
+        torch.float16,
+    )
 
 
 def _build_sdpa_doc_causal_mask(doc_ids: Tensor) -> Tensor:
@@ -550,7 +756,9 @@ class ZLMv2(nn.Module):
         self.rope.set_phase(False)
 
     def compile_blocks(self) -> None:
-        """Compile transformer blocks, norms, and optional MTP projections with static tensor shapes."""
+        """Use JIT Triton kernels for the CUDA Canon path and Inductor for other blocks."""
+        if self.embed_tokens.weight.is_cuda and zlm_kernels is not None and self.config.canon_layers:
+            return
         for layer in self.layers:
             layer.compile(dynamic=False)
         self.norm.compile(dynamic=False)
@@ -566,23 +774,28 @@ class ZLMv2(nn.Module):
         input_ids: Tensor,
         *,
         need_sdpa_mask: bool = False,
-    ) -> tuple[Tensor, Tensor, Tensor, _VarlenContext]:
+        packing: tuple[Tensor, Tensor, _VarlenContext] | None = None,
+    ) -> tuple[Tensor, Tensor, Tensor, _VarlenContext, Tensor]:
         if input_ids.ndim != 2 or input_ids.shape[1] == 0:
             raise ValueError("Input IDs must have nonempty [batch, sequence] shape.")
         if input_ids.shape[1] > self.rope.active_context:
             raise ValueError("Sequence length exceeds active RoPE context.")
 
-        doc_ids, position_ids, varlen_ctx = compute_doc_packing(input_ids, self.config.bos_token_id)
-        hidden = self.embed_tokens(input_ids)
-        use_flash = (
-            not need_sdpa_mask
-            and flash_attn_varlen_func is not None
-            and hidden.is_cuda
-            and hidden.dtype in (torch.bfloat16, torch.float16)
-        )
+        if packing is None:
+            doc_ids, position_ids, varlen_ctx = compute_doc_packing(input_ids, self.config.bos_token_id)
+        else:
+            doc_ids, position_ids, varlen_ctx = packing
+        embeddings = self.embed_tokens(input_ids)
+        hidden = embeddings
+        use_flash = _should_use_flash_varlen(hidden, need_sdpa_mask=need_sdpa_mask)
         sdpa_mask = None if use_flash else _build_sdpa_doc_causal_mask(doc_ids)
 
         v_first: Tensor | None = None
+        vf_slot: list[Tensor | None] | None = (
+            [None]
+            if (self.config.value_residual and not (self.activation_checkpointing and self.training) and self.config.num_layers > 1)
+            else None
+        )
         for layer in self.layers:
             if self.activation_checkpointing and self.training:
                 hidden, v_first = checkpoint(
@@ -608,11 +821,13 @@ class ZLMv2(nn.Module):
                     varlen_ctx,
                     v_first,
                     sdpa_mask,
+                    defer_mlp_add=layer is not self.layers[-1],
+                    vf_slot=vf_slot,
                 )
-        return hidden, doc_ids, position_ids, varlen_ctx
+        return hidden, doc_ids, position_ids, varlen_ctx, embeddings
 
     def hidden_states(self, input_ids: Tensor) -> Tensor:
-        pre_norm, _, _, _ = self._run_backbone(input_ids)
+        pre_norm, _, _, _, _ = self._run_backbone(input_ids)
         return self.norm(pre_norm)
 
     def forward(
@@ -622,6 +837,7 @@ class ZLMv2(nn.Module):
         *,
         include_mtp: bool = True,
         chunk_tokens: int = 4096,
+        loss_weights: Tensor | None = None,
     ) -> Tensor | tuple[Tensor, dict[str, Tensor]]:
         if targets is not None:
             return self.compute_loss(
@@ -629,6 +845,7 @@ class ZLMv2(nn.Module):
                 targets,
                 include_mtp=include_mtp,
                 chunk_tokens=chunk_tokens,
+                loss_weights=loss_weights,
             )
         return F.linear(self.hidden_states(input_ids), self.embed_tokens.weight)
 
@@ -639,39 +856,44 @@ class ZLMv2(nn.Module):
         *,
         include_mtp: bool = True,
         chunk_tokens: int = 4096,
+        loss_weights: Tensor | None = None,
     ) -> tuple[Tensor, dict[str, Tensor]]:
         """Compute document-masked main loss plus optional MTP k=1 auxiliary loss."""
         masked_targets = mask_cross_document_targets(targets, bos_token_id=self.config.bos_token_id)
-        pre_norm, _, _, _ = self._run_backbone(input_ids)
-        main_hidden = self.norm(pre_norm)
-        main_loss = chunked_cross_entropy(
-            main_hidden,
-            self.embed_tokens.weight,
-            masked_targets,
-            chunk_tokens=chunk_tokens,
-        )
+        run_mtp = include_mtp and self.config.mtp_k == 1 and input_ids.shape[1] > 1
+        if run_mtp:
+            main_packing, mtp_packing = _compute_doc_packing_pair(input_ids, self.config.bos_token_id)
+        else:
+            main_packing, mtp_packing = None, None
+        pre_norm, _, _, _, embeddings = self._run_backbone(input_ids, packing=main_packing)
+        main_hidden = self.norm(pre_norm, for_projection=True)
 
-        total_loss = main_loss
-        mtp_loss = main_loss.new_zeros(())
-        if include_mtp and self.config.mtp_k == 1 and input_ids.shape[1] > 1:
+        if run_mtp:
             mtp_targets = torch.where(
                 masked_targets[:, :-1] == -100,
                 -100,
                 masked_targets[:, 1:],
             )
-            h_prev = self.mtp_hidden_norm(pre_norm[:, :-1])
-            emb_next = self.mtp_embed_norm(self.embed_tokens(input_ids[:, 1:]))
-            mtp_in = self.mtp_proj(torch.cat((h_prev, emb_next), dim=-1))
+            h_prev = self.mtp_hidden_norm(pre_norm[:, :-1], for_projection=True)
+            emb_next = self.mtp_embed_norm(embeddings[:, 1:], for_projection=True)
+            if (
+                zlm_kernels is not None
+                and h_prev.is_cuda
+                and h_prev.dtype == torch.bfloat16
+                and emb_next.dtype == torch.bfloat16
+            ):
+                d_model = h_prev.shape[-1]
+                w_mtp = _CachedCast.apply(self.mtp_proj.weight)
+                mtp_in = torch.addmm(
+                    F.linear(h_prev.reshape(-1, d_model), w_mtp[:, :d_model]),
+                    emb_next.reshape(-1, d_model),
+                    w_mtp[:, d_model:].T,
+                ).view_as(h_prev)
+            else:
+                mtp_in = self.mtp_proj(torch.cat((h_prev, emb_next), dim=-1))
 
-            mtp_doc_ids, mtp_pos_ids, mtp_varlen = compute_doc_packing(
-                input_ids[:, 1:],
-                self.config.bos_token_id,
-            )
-            use_flash = (
-                flash_attn_varlen_func is not None
-                and mtp_in.is_cuda
-                and mtp_in.dtype in (torch.bfloat16, torch.float16)
-            )
+            mtp_doc_ids, mtp_pos_ids, mtp_varlen = mtp_packing
+            use_flash = _should_use_flash_varlen(mtp_in)
             mtp_mask = None if use_flash else _build_sdpa_doc_causal_mask(mtp_doc_ids)
             mtp_out, _ = self.mtp_block(
                 mtp_in,
@@ -683,15 +905,69 @@ class ZLMv2(nn.Module):
                 None,
                 mtp_mask,
             )
-            mtp_out = self.mtp_norm(mtp_out)
-            mtp_loss = chunked_cross_entropy(
-                mtp_out,
+            mtp_out = self.mtp_norm(mtp_out, for_projection=True)
+
+            weight = self.embed_tokens.weight
+            vocab = weight.shape[0]
+            h_main_flat = main_hidden.reshape(-1, main_hidden.shape[-1])
+            h_mtp_flat = mtp_out.reshape(-1, mtp_out.shape[-1])
+            if (
+                zlm_kernels is not None
+                and h_main_flat.is_cuda
+                and torch.is_autocast_enabled("cuda")
+                and torch.get_autocast_dtype("cuda") == torch.bfloat16
+                and vocab > 0 and (vocab & (vocab - 1)) == 0
+                and 0 < chunk_tokens < 2**31 // vocab
+                and h_main_flat.shape[0] * vocab <= 2**31
+            ):
+                eff_chunk = min(max(chunk_tokens, 16384), 2**30 // vocab) if h_main_flat.shape[0] >= 16384 else chunk_tokens
+                t_main_flat = masked_targets.reshape(-1).contiguous()
+                t_mtp_flat = mtp_targets.reshape(-1).contiguous()
+                valid_main = (t_main_flat != -100).sum().clamp(min=1).to(torch.float32)
+                valid_mtp = (t_mtp_flat != -100).sum().clamp(min=1).to(torch.float32)
+                direct_embed = weight if (weight.dtype == torch.float32 and zlm_kernels.can_direct_accum_grad()) else None
+                if direct_embed is not None:
+                    w_bf16 = zlm_kernels.get_cached_bf16(weight)
+                else:
+                    w_bf16 = _CachedCast.apply(weight) if weight.dtype == torch.float32 else weight.bfloat16()
+                main_sum, mtp_sum = zlm_kernels.ProjectedLossPair.apply(
+                    h_main_flat.bfloat16(),
+                    h_mtp_flat.bfloat16(),
+                    w_bf16,
+                    t_main_flat,
+                    t_mtp_flat,
+                    -100,
+                    eff_chunk,
+                    direct_embed,
+                )
+                main_loss = main_sum / valid_main
+                mtp_loss = mtp_sum / valid_mtp
+            else:
+                main_loss = chunked_cross_entropy(
+                    main_hidden,
+                    weight,
+                    masked_targets,
+                    chunk_tokens=chunk_tokens,
+                )
+                mtp_loss = chunked_cross_entropy(
+                    mtp_out,
+                    weight,
+                    mtp_targets,
+                    chunk_tokens=chunk_tokens,
+                )
+            total_loss = main_loss + self.config.mtp_loss_weight * mtp_loss
+        else:
+            main_loss = chunked_cross_entropy(
+                main_hidden,
                 self.embed_tokens.weight,
-                mtp_targets,
+                masked_targets,
                 chunk_tokens=chunk_tokens,
             )
-            total_loss = main_loss + self.config.mtp_loss_weight * mtp_loss
+            total_loss = main_loss
+            mtp_loss = main_loss.new_zeros(())
 
+        if loss_weights is not None:
+            total_loss = main_loss * loss_weights[0] + self.config.mtp_loss_weight * mtp_loss * loss_weights[1]
         return total_loss, {"main_loss": main_loss.detach(), "mtp_loss": mtp_loss.detach()}
 
     def param_counts(self) -> dict[str, int]:
@@ -731,9 +1007,18 @@ def _zeropower_via_newtonschulz(
     if transposed:
         ortho_grad = ortho_grad.T
     ortho_grad = ortho_grad / ortho_grad.norm().clamp(min=eps)
+    use_symmetry = (
+        zlm_kernels is not None and grad.is_cuda
+        and ortho_grad.size(0) % 64 == 0 and ortho_grad.size(1) % 32 == 0
+    )
     for _ in range(ns_steps):
-        gram = ortho_grad @ ortho_grad.T
-        gram_update = torch.addmm(gram, gram, gram, beta=b, alpha=c)
+        if use_symmetry:
+            gram = zlm_kernels.symmetric_gram(ortho_grad)
+            # G is symmetric, so G @ G.T gives the same polynomial as G @ G.
+            gram_update = zlm_kernels.symmetric_gram(gram, alpha=c, beta=b)
+        else:
+            gram = ortho_grad @ ortho_grad.T
+            gram_update = torch.addmm(gram, gram, gram, beta=b, alpha=c)
         ortho_grad = torch.addmm(ortho_grad, gram_update, ortho_grad, beta=a)
     return ortho_grad.T if transposed else ortho_grad
 
@@ -808,6 +1093,8 @@ class MuonOptimizer(torch.optim.Optimizer):
             ns_steps = int(group["ns_steps"])
             adjust_lr_fn = group["adjust_lr_fn"]
 
+            batched: dict[tuple[int, int, torch.device], list[tuple[Tensor, Tensor, Tensor, bool, float]]] = {}
+            decay = 1.0 - lr * weight_decay
             for param in group["params"]:
                 grad = param.grad
                 if grad is None:
@@ -818,12 +1105,64 @@ class MuonOptimizer(torch.optim.Optimizer):
                 if "momentum_buffer" not in state:
                     state["momentum_buffer"] = torch.zeros_like(grad, memory_format=torch.preserve_format)
                 buf = state["momentum_buffer"]
-                buf.lerp_(grad, 1.0 - momentum)
-                update = grad.lerp(buf, momentum) if nesterov else buf
-                ortho = _zeropower_via_newtonschulz(update, ns_coefficients, ns_steps, eps)
+                m, n = param.shape
+                r, c = (n, m) if m > n else (m, n)
                 adjusted_lr = _muon_adjust_lr(lr, adjust_lr_fn, param.shape)
-                param.mul_(1.0 - lr * weight_decay)
-                param.add_(ortho.to(param.dtype), alpha=-adjusted_lr)
+                if (
+                    zlm_kernels is not None and grad.is_cuda and param.is_cuda
+                    and grad.dtype == torch.float32 and param.dtype == torch.float32
+                    and grad.is_contiguous() and buf.is_contiguous() and param.is_contiguous()
+                    and nesterov and 0.5 <= momentum <= 1.0
+                    and r % 64 == 0 and c % 64 == 0
+                ):
+                    batched.setdefault((r, c, param.device), []).append((param, grad, buf, m > n, adjusted_lr))
+                    continue
+
+                if (
+                    zlm_kernels is not None and grad.is_cuda and grad.dtype == torch.float32
+                    and grad.is_contiguous() and buf.is_contiguous() and grad.numel() % 1024 == 0
+                    and nesterov and 0.5 <= momentum <= 1.0
+                ):
+                    update = zlm_kernels.prepare_muon(grad, buf, momentum)
+                else:
+                    buf.lerp_(grad, 1.0 - momentum)
+                    update = grad.lerp(buf, momentum) if nesterov else buf
+                ortho = _zeropower_via_newtonschulz(update, ns_coefficients, ns_steps, eps)
+                if (
+                    zlm_kernels is not None and param.is_cuda and param.dtype == torch.float32
+                    and param.is_contiguous() and (ortho.is_contiguous() or ortho.T.is_contiguous())
+                    and m % 32 == 0 and n % 64 == 0
+                ):
+                    zlm_kernels.decay_add_(param, ortho, decay, -adjusted_lr)
+                    torch.autograd.graph.increment_version(param)
+                else:
+                    param.mul_(decay)
+                    param.add_(ortho.to(param.dtype), alpha=-adjusted_lr)
+
+            if batched:
+                a_coef, b_coef, c_coef = ns_coefficients
+                for (r, c, device), items in batched.items():
+                    max_chunk = max(1, 400_000_000 // (r * c))
+                    for start in range(0, len(items), max_chunk):
+                        chunk = items[start : start + max_chunk]
+                        bsz = len(chunk)
+                        x = torch.empty((bsz, r, c), device=device, dtype=torch.bfloat16)
+                        for idx, (_, grad, buf, transposed, _) in enumerate(chunk):
+                            zlm_kernels.prepare_muon(grad, buf, momentum, out=x[idx], transpose=transposed)
+                        norms = torch.linalg.vector_norm(x.flatten(1), dim=1, dtype=torch.float32).clamp_(min=eps)
+                        x.div_(norms.to(torch.bfloat16)[:, None, None])
+                        gram = torch.empty((bsz, r, r), device=device, dtype=torch.bfloat16)
+                        gram_update = torch.empty((bsz, r, r), device=device, dtype=torch.bfloat16)
+                        x_next = torch.empty_like(x)
+                        for _ in range(ns_steps):
+                            zlm_kernels.batched_symmetric_gram(x, out=gram)
+                            zlm_kernels.batched_symmetric_gram(gram, out=gram_update, alpha=c_coef, beta=b_coef)
+                            torch.baddbmm(x, gram_update, x, beta=a_coef, out=x_next)
+                            x, x_next = x_next, x
+                        for idx, (param, _, _, transposed, adjusted_lr) in enumerate(chunk):
+                            ortho = x[idx].T if transposed else x[idx]
+                            zlm_kernels.decay_add_(param, ortho, decay, -adjusted_lr)
+                            torch.autograd.graph.increment_version(param)
         return loss
 
 
@@ -834,8 +1173,15 @@ def build_optimizers_v2(
     adamw_lr: float,
     muon_weight_decay: float = 0.1,
     adamw_weight_decay: float = 0.0,
+    muon_momentum: float = 0.95,
+    muon_nesterov: bool = True,
+    muon_ns_steps: int = 5,
+    muon_eps: float = 1e-7,
+    muon_adjust_lr_fn: str = "match_rms_adamw",
+    adamw_betas: tuple[float, float] = (0.9, 0.95),
+    adamw_eps: float = 1e-8,
 ) -> tuple[torch.optim.Optimizer, torch.optim.Optimizer]:
-    """Partition parameters cleanly into Muon (2D Linear weights) and AdamW (embeddings, norms, scalars)."""
+    """Partition parameters cleanly into Muon (2D Linear weights) and AdamW (embeddings, norms, scalars, Canon)."""
     raw = model.module if hasattr(model, "module") else model
     matrices = [module.weight for module in raw.modules() if isinstance(module, nn.Linear)]
     matrix_ids = {id(param) for param in matrices}
@@ -846,18 +1192,18 @@ def build_optimizers_v2(
         matrices,
         lr=muon_lr,
         weight_decay=muon_weight_decay,
-        momentum=0.95,
-        nesterov=True,
+        momentum=muon_momentum,
+        nesterov=muon_nesterov,
         ns_coefficients=(3.4445, -4.7750, 2.0315),
-        eps=1e-7,
-        ns_steps=5,
-        adjust_lr_fn="match_rms_adamw",
+        eps=muon_eps,
+        ns_steps=muon_ns_steps,
+        adjust_lr_fn=muon_adjust_lr_fn,
     )
     adamw = torch.optim.AdamW(
         other,
         lr=adamw_lr,
-        betas=(0.9, 0.95),
-        eps=1e-8,
+        betas=adamw_betas,
+        eps=adamw_eps,
         weight_decay=adamw_weight_decay,
         fused=raw.embed_tokens.weight.is_cuda,
     )

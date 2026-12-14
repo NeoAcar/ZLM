@@ -1,4 +1,4 @@
-"""Download and normalize the 14 Turkish evaluation benchmarks for decontamination."""
+"""Download and normalize the 18 Turkish evaluation benchmarks for decontamination."""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ import pyarrow.parquet as pq
 csv.field_size_limit(sys.maxsize)
 
 BENCHMARKS: tuple[tuple[str, str, str], ...] = (
-    ("malhajar_mmlu-tr", "malhajar/mmlu-tr", "b5db9b541feaabe5c85e597b8c18b1d4fc077755"),
-    ("malhajar_mmlu_tr-v0.2", "malhajar/mmlu_tr-v0.2", "788b93cfaf0f6ae81114dc082fe7126c1c78b6fb"),
-    ("malhajar_arc-tr", "malhajar/arc-tr", "78d26235b8b7422e8d809bfd4daca08debd8e2ff"),
+    ("malhajar_mmlu-tr", "malhajar/mmlu-tr", "59c82187defaf60654c9f6cf021afcd4511b2cd1"),
+    ("malhajar_mmlu_tr-v0.2", "malhajar/mmlu_tr-v0.2", "f845929ed35fdb971ddd2cb8769c0122486d4c8e"),
+    ("malhajar_arc-tr", "malhajar/arc-tr", "7e699ee056fc61934e50e3ede8ef0c84ef60036e"),
     ("malhajar_arc-tr-v0.2", "malhajar/arc-tr-v0.2", "2c00c58144e0b914c9015e4a8107fab7d0ca66e4"),
     ("malhajar_hellaswag-tr", "malhajar/hellaswag-tr", "2d8bac7fbd62f1ad2c7ae36b6a0f56b2b4bf8e6d"),
     ("malhajar_hellaswag_tr-v0.2", "malhajar/hellaswag_tr-v0.2", "d8eb77b89a04781aa2136c060f9c8b8c8e3485d3"),
@@ -33,6 +33,10 @@ BENCHMARKS: tuple[tuple[str, str, str], ...] = (
         "ytu-ce-cosmos/tubitak-science-olympiad-tr",
         "6dfc186530910a27794c95af94292c2cfeec1327",
     ),
+    ("bilgem-ai_gsm8k-tr", "BILGEM-AI/GSM8K-TR", "5d316a31833d36bbece7f4c44088230883835838"),
+    ("bilgem-ai_hellaswag-tr", "BILGEM-AI/Hellaswag-TR", "55e4ac26ba6c7cb40161a26a46b8ea170f79948c"),
+    ("bilgem-ai_piqa-tr", "BILGEM-AI/PIQA-TR", "2f8e3fe25d25896cc090d14f33f06fb7fbbb08fa"),
+    ("bilgem-ai_arc-challenge-tr", "BILGEM-AI/ARC-Challenge-TR", "c861177dbfa6cdd98a84e8d3c5d9a4c939e0ed33"),
 )
 
 IGNORED_KEYS = frozenset(
@@ -54,6 +58,12 @@ IGNORED_KEYS = frozenset(
         "correct_option",
         "year",
         "number",
+        "canary_guid",
+        "canary_statement",
+        "task",
+        "task_type",
+        "language",
+        "metadata",
     }
 )
 
@@ -81,8 +91,10 @@ def _collect_strings(value: Any, out: list[str]) -> None:
             _collect_strings(item, out)
     elif isinstance(value, dict):
         for key, item in value.items():
-            if isinstance(key, str) and key.strip().lower() in IGNORED_KEYS:
-                continue
+            if isinstance(key, str):
+                lowered_key = key.strip().lower()
+                if lowered_key in IGNORED_KEYS or lowered_key.startswith("__"):
+                    continue
             _collect_strings(item, out)
 
 
@@ -100,21 +112,43 @@ def extract_row_texts(row: dict[str, Any]) -> list[str]:
 
 
 def _iter_raw_rows(path: Path) -> list[dict[str, Any]]:
-    if path.suffix.lower() == ".parquet":
+    suffix = path.suffix.lower()
+    if suffix == ".parquet":
         return pq.read_table(path).to_pylist()
-    if path.suffix.lower() == ".csv":
+    if suffix == ".csv":
         with path.open("r", encoding="utf-8-sig", newline="") as handle:
             return list(csv.DictReader(handle))
+    if suffix == ".jsonl":
+        rows: list[dict[str, Any]] = []
+        with path.open("r", encoding="utf-8-sig") as handle:
+            for line in handle:
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                obj = json.loads(stripped)
+                if isinstance(obj, dict):
+                    rows.append(obj)
+        return rows
+    if suffix == ".json":
+        obj = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(obj, list):
+            return [item for item in obj if isinstance(item, dict)]
+        if isinstance(obj, dict):
+            nested_rows: list[dict[str, Any]] = []
+            for value in obj.values():
+                if isinstance(value, list):
+                    nested_rows.extend(item for item in value if isinstance(item, dict))
+            return nested_rows if nested_rows else [obj]
     return []
 
 
 def export_benchmark_dir(raw_dir: Path, out_jsonl: Path) -> dict[str, int]:
-    """Convert all .parquet and .csv benchmark files in raw_dir to one JSONL file."""
+    """Convert all .parquet, .csv, .json, and .jsonl benchmark files in raw_dir to one JSONL file."""
     out_jsonl.parent.mkdir(parents=True, exist_ok=True)
     files = sorted(
         p
         for p in raw_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() in (".parquet", ".csv")
+        if p.is_file() and p.suffix.lower() in (".parquet", ".csv", ".json", ".jsonl")
     )
     row_count = 0
     string_count = 0
@@ -130,7 +164,7 @@ def export_benchmark_dir(raw_dir: Path, out_jsonl: Path) -> dict[str, int]:
 
 
 def prepare_all_benchmarks(output_dir: Path, staging_dir: Path, workers: int) -> dict[str, Any]:
-    """Download all 14 pinned benchmarks and normalize them into JSONL files."""
+    """Download all pinned benchmarks and normalize them into JSONL files."""
     output_dir.mkdir(parents=True, exist_ok=True)
     staging_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, Any] = {"benchmarks": []}
@@ -144,7 +178,7 @@ def prepare_all_benchmarks(output_dir: Path, staging_dir: Path, workers: int) ->
             repo_id=repo_id,
             repo_type="dataset",
             revision=revision,
-            allow_patterns=["*.parquet", "*.csv"],
+            allow_patterns=["*.parquet", "*.csv", "*.json", "*.jsonl"],
             local_dir=str(raw_dir),
             max_workers=workers,
         )

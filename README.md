@@ -71,6 +71,23 @@ The final `1.19B` recipe is the top row: `G1` gated attention, `value_residual`,
 
 ---
 
+## 1.19B Training & Triton Kernel Optimization
+
+Starting from a full PyTorch baseline (`FlashAttention-2 2.7.4` + `BF16 autocast` + `torch.compile` + fused `AdamW` + TF32) on a single `A100 80GB PCIe` (`seq_len=4096`, `64` blocks / `262,144` tokens per rank per step), 70 iterative pure-BF16/FP32 kernel and memory-layout trials ([`scripts/zlm_kernels.py`](scripts/zlm_kernels.py), [`benchmarks/pretrain/runs.json`](benchmarks/pretrain/runs.json)) achieved a **`+58.3%` (`1.58×`)** end-to-end training speedup with strict gradient parity (`grad_min_cos = 0.99986`, `main_loss_diff = 1.29e-5`, zero quantization):
+
+| Milestone (`1.19B`, `A100 80GB PCIe`, `262K` tok/step) | Micro-Batch | Throughput (`tok/s`) | Speedup | Dashboard `MFU%` (`6·N_non_embed`) | `fwd+bwd` | `opt` (`Muon+AdamW`) | Peak VRAM | `grad_min_cos` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `original_mb2` (PyTorch `compile` + `FA2` baseline) | `2` | `14,414` | `1.00×` | `30.77%` | `17,765 ms` | `409.6 ms` | `52.35 GiB` | `1.00000` |
+| `triton_stack` (Triton `NormCanon`, `RotaryNorm`, `AttentionGate`, `ProjectedLoss`) | `2` | `18,109` | `1.26×` | `38.65%` | `14,057 ms` | `407.0 ms` | `35.08 GiB` | `0.99993` |
+| `recompute_mb8` + `stream_canon` (ReLU² recompute unlocking `mb=8`, packed QKVG) | `8` | `20,241` | `1.40×` | `43.20%` | `12,534 ms` | `405.6 ms` | `76.18 GiB` | `0.99993` |
+| `cast_cache` (cached BF16 weight projections + symmetric Gram Muon) | `8` | `21,805` | `1.51×` | `46.54%` | `11,700 ms` | `310.1 ms` | `75.93 GiB` | `0.99993` |
+| `muon_batched` + `ce_pair_inplace` + `canon_deep_opt` (batched Newton-Schulz, in-place CE) | `8` | `22,504` | `1.56×` | `48.03%` | `11,402 ms` | `234.2 ms` | `74.15 GiB` | `0.99994` |
+| **`fused_mlp_v2`** (fused `up_proj+ReLU²` & `down_proj+dReLU²` Triton MLP + all above) | **`8`** | **`22,822`** | **`1.58×`** | **`48.71%`** | **`11,243 ms`** | **`231.9 ms`** | **`74.15 GiB`** | **`0.99986`** |
+
+- **Production DDP Trainer ([`scripts/train_zlm_1b.py`](scripts/train_zlm_1b.py)):** Adds `ZeRO-1` rank-sharded `Muon` (`ShardedMuonOptimizer` with balanced parameter sharding, version-safe BF16 cast cache refresh, and cross-world-size canonical checkpoints), double-buffered async pinned-memory CPU prefetching, log-only CUDA synchronization, and asynchronous atomic checkpointing with `4K → 16K` YaRN cooldown support.
+
+---
+
 ## Corpus Scorer
 
 A `Qwen3.5-9B` teacher labels a `600K` stratified sample; a calibrated 4-head [`ModernBERT-TR`](https://huggingface.co/137N/modernbert-tr-corpus-scorer) student learns its soft labels and scores all `110.34M` documents.
@@ -102,8 +119,9 @@ A `Qwen3.5-9B` teacher labels a `600K` stratified sample; a calibrated 4-head [`
 ## Repository Layout
 
 - [`assets/`](assets/): SVG diagrams for the pipeline, corpus scorer, decoder architecture, and ablation results.
-- [`prep/`](prep/): Rust preprocessing, deduplication, benchmark decontamination, and PII masking CLI (`zlm-prep`).
-- [`scripts/`](scripts/): Python data streaming, teacher labeling, student training/export, corpus scoring, curation, tokenization, decoder architecture, and ablation runner.
+- [`benchmarks/pretrain/`](benchmarks/pretrain/): Live throughput progression dashboard (`index.html`) and recorded 70-run `1.19B` A100 optimization log (`runs.json`).
+- [`prep/`](prep/): Rust preprocessing, exact + MinHash LSH (including `--reference` cross-corpus) deduplication, benchmark decontamination, and PII masking CLI (`zlm-prep`).
+- [`scripts/`](scripts/): Python data streaming, teacher labeling, student training/export, corpus scoring, curation, tokenization, decoder architecture, custom Triton training kernels (`zlm_kernels.py`), `1.19B` DDP trainer (`train_zlm_1b.py`), benchmark harness, and ablation runner.
 - [`tests/`](tests/): Python unit and regression test suite (`unittest`).
 - [`uhem/`](uhem/): SLURM batch templates and environment lockfiles for HPC execution (parameterized with `YOUR_ACCOUNT` and relative `logs/`).
 - [`OPTIMIZATIONS.md`](OPTIMIZATIONS.md): Detailed engineering catalog of throughput, memory, I/O, and compiler optimizations across every stage.

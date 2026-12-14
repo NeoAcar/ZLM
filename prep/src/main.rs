@@ -10,7 +10,7 @@ use rayon::prelude::*;
 use xxhash_rust::xxh3::xxh3_64;
 
 use zlm_prep::decontam::DecontamIndex;
-use zlm_prep::dedup::{run_dedup, run_finalize, MinHashHasher, NUM_BANDS};
+use zlm_prep::dedup::{run_dedup_against, run_finalize, MinHashHasher, NUM_BANDS};
 use zlm_prep::io::{
     expand_clean_work_units, expand_input_files, read_jsonl_records,
     read_parquet_row_group_records, CleanWorkUnit, Document, ParquetShardWriter,
@@ -62,6 +62,9 @@ enum Commands {
     Dedup {
         #[arg(long, required = true, num_args = 1..)]
         input: Vec<PathBuf>,
+        /// Clean Parquet inputs kept as read-only deduplication references.
+        #[arg(long, num_args = 1..)]
+        reference: Vec<PathBuf>,
         #[arg(long, required = true)]
         output: PathBuf,
         #[arg(long, required = true)]
@@ -135,7 +138,7 @@ fn run_clean(
     ensure_clean_output_dir(&output)?;
     let started = Instant::now();
     let min_words = min_words_opt.unwrap_or_else(|| default_min_words_for_source(&source));
-    let files = expand_input_files(&inputs, &["jsonl", "parquet"])?;
+    let files = expand_input_files(&inputs, &["jsonl", "json", "parquet"])?;
     let work_units = expand_clean_work_units(&files)?;
 
     let source_prefix = (xxh3_64(source.as_bytes()) & 0xFFFF) << 48;
@@ -327,6 +330,7 @@ fn main() -> Result<()> {
         }
         Commands::Dedup {
             input,
+            reference,
             output,
             work_dir,
             buckets,
@@ -342,8 +346,9 @@ fn main() -> Result<()> {
                 Some(dir) => Some(DecontamIndex::from_dir(&dir)?),
                 None => None,
             };
-            let report = run_dedup(
+            let report = run_dedup_against(
                 &input,
+                &reference,
                 &output,
                 &work_dir,
                 buckets,

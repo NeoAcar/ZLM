@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use arrow::array::UInt64Array;
@@ -299,6 +300,59 @@ fn test_end_to_end_parquet_dedup_priority_decontam_and_pii() {
     assert!(kept_texts.iter().all(|t| !t.contains("ahmet@kurum.org") && !t.contains("10000000146")));
 
     fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn test_json_shards_dedup_against_read_only_reference() {
+    let root = temp_dir("reference");
+    let old_data = root.join("reference");
+    let new_data = root.join("stage1");
+    let exact = "Müzelerde sergilenen eserlerin korunması için nem ve sıcaklık düzenli olarak ölçülür. +                 Restorasyon uzmanları vitrinlerdeki aydınlatmayı dikkatle ayarlar.";
+    let near = valid_turkish_paragraph(
+        "Kuantum mekaniği ve istatistiksel fizik alanında yapılan bu kapsamlı çalışma temel ilkeleri açıklar.",
+    );
+    let near_candidate = format!("{near} Ek olarak birkaç kelime daha eklendi.");
+    assert_ne!(normalized_text_hash(&near), normalized_text_hash(&near_candidate));
+    assert!(MinHashHasher::new(137).band_hashes(&near).iter()
+        .zip(MinHashHasher::new(137).band_hashes(&near_candidate))
+        .any(|(a, b)| *a == b));
+    let novel = "Yağmurdan sonra bahçeye çıkan çocuklar küçük salyangozları görünce şaşırdı. +                 Birlikte ağaçların gölgesinde oyun oynayıp topladıkları yapraklarla resim yaptılar.";
+    let bin = env!("CARGO_BIN_EXE_zlm-prep");
+    for (source, dir, rows) in [
+        ("finewiki", old_data.clone(), vec![exact, near.as_str()]),
+        ("bilge-math", new_data.join("math"), vec![exact, near_candidate.as_str(), novel]),
+        ("bilge-stories", new_data.join("stories"), vec![novel]),
+    ] {
+        let input = root.join(format!("{source}.json"));
+        let jsonl = rows.iter().map(|text| serde_json::json!({ "text": text }).to_string())
+            .collect::<Vec<_>>().join("\n");
+        fs::write(&input, jsonl).unwrap();
+        let clean = Command::new(bin).arg("clean").arg("--input").arg(input)
+            .args(["--source", source, "--min-words", "5", "--threads", "1", "--output"])
+            .arg(dir).output().unwrap();
+        assert!(clean.status.success(), "{}", String::from_utf8_lossy(&clean.stderr));
+    }
+
+    let reference_shard = old_data.join("part-000000.parquet");
+    let old_bytes = fs::read(&reference_shard).unwrap();
+    let output = root.join("clean");
+    let result = Command::new(bin).arg("dedup").arg("--input").arg(new_data)
+        .arg("--reference").arg(old_data).arg("--output").arg(&output)
+        .arg("--work-dir").arg(root.join("work")).args(["--buckets", "8", "--threads", "1"])
+        .output().unwrap();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(report["input_rows"], 4);
+    assert_eq!(report["exact_dup_dropped"], 2);
+    assert_eq!(report["near_dup_dropped"], 1);
+    assert_eq!(report["kept_rows"], 1);
+    assert_eq!(old_bytes, fs::read(reference_shard).unwrap());
+    let reader = ParquetRecordBatchReaderBuilder::try_new(
+        fs::File::open(output.join("part-000000.parquet")).unwrap(),
+    ).unwrap().build().unwrap();
+    let batch = reader.into_iter().next().unwrap().unwrap();
+    assert_eq!(extract_str(batch.column_by_name("text").unwrap().as_ref(), 0), Some(novel));
+    fs::remove_dir_all(&root).unwrap();
 }
 
 #[test]

@@ -317,7 +317,7 @@ pub fn expand_clean_work_units(files: &[PathBuf]) -> Result<Vec<CleanWorkUnit>> 
     let mut units = Vec::new();
     for path in files {
         let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-        if ext.eq_ignore_ascii_case("jsonl") {
+        if ext.eq_ignore_ascii_case("jsonl") || ext.eq_ignore_ascii_case("json") {
             units.push(CleanWorkUnit::Jsonl(path.clone()));
         } else {
             let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;

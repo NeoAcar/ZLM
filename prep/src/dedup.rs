@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex};
 use std::time::Instant;
 
@@ -198,8 +198,130 @@ impl DisjointSet {
     }
 }
 
+fn mark_reference_matches(
+    files: &[PathBuf],
+    file_ranges: &[(usize, usize)],
+    docs: &[DocMeta],
+    alive: &[bool],
+    references: &[PathBuf],
+    hasher: &MinHashHasher,
+    seed: u64,
+    mask_pii_flag: bool,
+) -> Result<(Vec<bool>, Vec<bool>)> {
+    let fingerprints: Vec<Vec<_>> = files
+        .par_iter()
+        .zip(file_ranges)
+        .map(|(path, &(start, end))| -> Result<_> {
+            let builder = ParquetRecordBatchReaderBuilder::try_new(File::open(path)?)?;
+            let text_index = builder.schema().index_of("text")?;
+            let mask =
+                parquet::arrow::ProjectionMask::roots(builder.parquet_schema(), [text_index]);
+            let reader = builder.with_projection(mask).with_batch_size(4096).build()?;
+            let mut out = Vec::with_capacity(end - start);
+            for batch in reader {
+                let batch = batch?;
+                for row in 0..batch.num_rows() {
+                    let idx = start + out.len();
+                    if !alive[idx] {
+                        out.push(None);
+                        continue;
+                    }
+                    let text = extract_str(batch.column(0).as_ref(), row).context("missing text")?;
+                    let masked;
+                    let (text, hash) = if mask_pii_flag {
+                        masked = mask_pii(text, seed, docs[idx].doc_id).0;
+                        (masked.as_str(), normalized_text_hash(&masked))
+                    } else {
+                        (text, docs[idx].text_hash)
+                    };
+                    out.push(Some((hash, hasher.band_hashes(text))));
+                }
+            }
+            Ok(out)
+        })
+        .collect::<Result<_>>()?;
+
+    // Retain only candidate keys. The reference corpus is streamed through once.
+    let mut hashes = HashMap::new();
+    let mut bands = HashMap::new();
+    for (hash, signature) in fingerprints.iter().flatten().flatten() {
+        hashes.entry(*hash).or_insert_with(|| AtomicBool::new(false));
+        for band in signature {
+            bands.entry(*band).or_insert_with(|| AtomicBool::new(false));
+        }
+    }
+    if hashes.is_empty() {
+        return Ok((vec![false; docs.len()], vec![false; docs.len()]));
+    }
+    references.par_iter().try_for_each(|path| -> Result<()> {
+        let builder = ParquetRecordBatchReaderBuilder::try_new(File::open(path)?)?;
+        let schema = builder.schema();
+        let columns = [schema.index_of("text_hash")?, schema.index_of("text")?];
+        let mask = parquet::arrow::ProjectionMask::roots(builder.parquet_schema(), columns);
+        let reader = builder.with_projection(mask).with_batch_size(4096).build()?;
+        for batch in reader {
+            let batch = batch?;
+            let hashes_column = batch
+                .column_by_name("text_hash")
+                .and_then(|column| column.as_any().downcast_ref::<UInt64Array>())
+                .context("reference text_hash must be UInt64")?;
+            let texts = batch.column_by_name("text").context("missing reference text")?;
+            for row in 0..batch.num_rows() {
+                if let Some(hit) = hashes.get(&hashes_column.value(row)) {
+                    hit.store(true, Ordering::Relaxed);
+                }
+                let text = extract_str(texts.as_ref(), row).context("missing reference text")?;
+                for band in hasher.band_hashes(text) {
+                    if let Some(hit) = bands.get(&band) {
+                        hit.store(true, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+        Ok(())
+    })?;
+
+    Ok(fingerprints
+        .into_iter()
+        .flatten()
+        .map(|row| {
+            row.map_or((false, false), |(hash, signature)| {
+                let exact = hashes[&hash].load(Ordering::Relaxed);
+                let near = signature
+                    .iter()
+                    .any(|band| bands[band].load(Ordering::Relaxed));
+                (exact, near)
+            })
+        })
+        .unzip())
+}
+
 pub fn run_dedup(
     inputs: &[PathBuf],
+    output_dir: &Path,
+    work_dir: &Path,
+    buckets: usize,
+    seed: u64,
+    shard_rows: usize,
+    decontam: Option<&DecontamIndex>,
+    mask_pii_flag: bool,
+) -> Result<DedupAndFinalizeReport> {
+    run_dedup_against(
+        inputs,
+        &[],
+        output_dir,
+        work_dir,
+        buckets,
+        seed,
+        shard_rows,
+        decontam,
+        mask_pii_flag,
+    )
+}
+
+pub fn run_dedup_against(
+    inputs: &[PathBuf],
+    reference_inputs: &[PathBuf],
     output_dir: &Path,
     work_dir: &Path,
     buckets: usize,
@@ -213,6 +335,21 @@ pub fn run_dedup(
     }
     let started = Instant::now();
     let files = expand_input_files(inputs, &["parquet"])?;
+    let references = if reference_inputs.is_empty() {
+        Vec::new()
+    } else {
+        let paths = expand_input_files(reference_inputs, &["parquet"])?;
+        let candidate_paths = files
+            .iter()
+            .map(fs::canonicalize)
+            .collect::<std::io::Result<std::collections::HashSet<_>>>()?;
+        for path in &paths {
+            if candidate_paths.contains(&fs::canonicalize(path)?) {
+                bail!("Dedup input is also a reference: {}", path.display());
+            }
+        }
+        paths
+    };
     fs::create_dir_all(work_dir)?;
 
     // Step 1: Index metadata in parallel across Parquet files.
@@ -317,7 +454,7 @@ pub fn run_dedup(
         alive[winner_id as usize] = true;
     }
     let exact_kept = exact_winners.len();
-    let exact_dup_dropped = (total_rows - exact_kept) as u64;
+    let mut exact_dup_dropped = (total_rows - exact_kept) as u64;
     drop(exact_winners);
 
     // Step 2B: MapReduce MinHash LSH over exact-dedup survivors.
@@ -479,11 +616,31 @@ pub fn run_dedup(
         }
     }
 
+    let mut reference_exact = Vec::new();
+    let mut blocked_roots = Vec::new();
+    if !references.is_empty() {
+        let (exact, near) = mark_reference_matches(
+            &files, &file_ranges, &docs, &alive, &references, &hasher, seed, mask_pii_flag,
+        )?;
+        blocked_roots.resize(total_rows, false);
+        for (idx, (exact_hit, near_hit)) in exact.iter().zip(near).enumerate() {
+            if *exact_hit || near_hit {
+                blocked_roots[dsu.find(idx as u32) as usize] = true;
+            }
+        }
+        reference_exact = exact;
+    }
+
     let mut near_dup_dropped = 0u64;
     for idx in 0..total_rows {
         if alive[idx] {
             let root = dsu.find(idx as u32);
-            if dsu.best[root as usize] != idx as u32 {
+            if reference_exact.get(idx) == Some(&true) {
+                alive[idx] = false;
+                exact_dup_dropped += 1;
+            } else if dsu.best[root as usize] != idx as u32
+                || blocked_roots.get(root as usize) == Some(&true)
+            {
                 alive[idx] = false;
                 near_dup_dropped += 1;
             }

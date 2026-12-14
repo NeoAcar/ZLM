@@ -42,6 +42,9 @@ class StreamBatchJob:
     min_words: int
 
 
+BASE_SOURCES = ("finewiki", "academic-theses", "finepdfs", "tascib")
+BILGE_SOURCES = ("bilge-math", "bilge-stories", "bilge-web")
+
 SOURCES: dict[str, SourceSpec] = {
     "finewiki": SourceSpec(
         repo_id="HuggingFaceFW/finewiki",
@@ -74,6 +77,30 @@ SOURCES: dict[str, SourceSpec] = {
         text_col="text",
         min_words=100,
         default_batch_files=64,
+    ),
+    "bilge-math": SourceSpec(
+        repo_id="BILGEM-AI/BILGE-Synthetic-Math",
+        revision="365c51f53b4837233f2ecff024575ba9d6d75743",
+        allow_patterns=("*.json",),
+        text_col="text",
+        min_words=100,
+        default_batch_files=2,
+    ),
+    "bilge-stories": SourceSpec(
+        repo_id="BILGEM-AI/BILGE-Synthetic-Stories",
+        revision="ab6ba3710a5064b470a43a23f1d1d5705d11a3ab",
+        allow_patterns=("*.json",),
+        text_col="text",
+        min_words=100,
+        default_batch_files=2,
+    ),
+    "bilge-web": SourceSpec(
+        repo_id="BILGEM-AI/BILGE-Synthetic-Web",
+        revision="9c63cab2f38c74c7654ce40678f6e02c1c6948e8",
+        allow_patterns=("*.json",),
+        text_col="text",
+        min_words=100,
+        default_batch_files=2,
     ),
 }
 
@@ -928,7 +955,7 @@ def parse_args() -> argparse.Namespace:
         "--sources",
         nargs="+",
         choices=list(SOURCES.keys()),
-        default=["finewiki", "academic-theses", "finepdfs", "tascib"],
+        default=BASE_SOURCES,
     )
     sca.add_argument("--raw-root", type=Path, required=True)
     sca.add_argument("--output-root", type=Path, required=True)
@@ -971,7 +998,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     if args.command == "download":
-        targets = list(SOURCES.keys()) if args.source == "all" else [args.source]
+        targets = BASE_SOURCES if args.source == "all" else [args.source]
         for source in targets:
             download_source(source, args.output_dir, args.workers)
     elif args.command == "upload":
