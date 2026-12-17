@@ -5,7 +5,7 @@
 **End-to-end Turkish-primary dense decoder language model (`1.19B`, `4K → 16K` YaRN) — from Rust corpus curation and 4-head neural scoring to iso-FLOP architecture ablations.**
 
 [![Corpus](https://img.shields.io/badge/🤗_Dataset-137N%2Fzlm--turkish--pretrain-10b981?style=flat-square)](https://huggingface.co/datasets/137N/zlm-turkish-pretrain)
-[![Tokens](https://img.shields.io/badge/🤗_Tokens-57.34B_uint16-3b82f6?style=flat-square)](https://huggingface.co/datasets/137N/zlm-tokens-v2)
+[![Tokens](https://img.shields.io/badge/🤗_Tokens-57.34B_uint16-3b82f6?style=flat-square)](https://huggingface.co/datasets/137N/zlm-pretrain-tokens)
 [![Scorer](https://img.shields.io/badge/🤗_Scorer-ModernBERT--TR-6366f1?style=flat-square)](https://huggingface.co/137N/modernbert-tr-corpus-scorer)
 [![License](https://img.shields.io/badge/Data_License-CC--BY--SA--4.0-fbbf24?style=flat-square)](https://huggingface.co/datasets/137N/zlm-turkish-pretrain#license--attribution)
 [![Rust](https://img.shields.io/badge/Prep_CLI-Rust_64--Core-f97316?style=flat-square)](prep/)
@@ -83,6 +83,14 @@ Starting from a full PyTorch baseline (`FlashAttention-2 2.7.4` + `BF16 autocast
 | `muon_batched` + `ce_pair_inplace` + `canon_deep_opt` (batched Newton-Schulz, in-place CE) | `8` | `22,504` | `1.56×` | `48.03%` | `11,402 ms` | `234.2 ms` | `74.15 GiB` | `0.99994` |
 | **`fused_mlp_v2`** (fused `up_proj+ReLU²` & `down_proj+dReLU²` Triton MLP + all above) | **`8`** | **`22,822`** | **`1.58×`** | **`48.71%`** | **`11,243 ms`** | **`231.9 ms`** | **`74.15 GiB`** | **`0.99986`** |
 
+- **4× A100-SXM4 Pure-Training Throughput & Exact Full-FLOP MFU (`1.24B` total / `1.11B` non-embed, `seq_len=4096`, `global_batch=1,048,576`, `mb=8`, zero validation/checkpoint/HF upload overhead, real Turkish pretraining shards, final steady-state window steps 21–25, live varlen `L_eff=1,402.9`):**
+
+| Hardware (`4× A100-SXM4-80GB 500W`) | Total Throughput | Per-GPU Throughput | `6N` MFU | Exact Full-FLOP MFU | Achieved TFLOPS / GPU | Peak VRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| **`ddp_fused_mlp`** (DDP-enabled `FusedReLUSquaredMLP`, `cos > 0.9999`) | **`101,504 tok/s`** | **`25,376 tok/s`** | **`54.16%`** | **`70.77%`** | **`220.80 TFLOPS`** (`883.2` total) | **`75.93 GiB`** |
+
+  *(20-step steady-state mean across steps 6–25: `101,316 tok/s`, `54.06%` `6N` MFU, `70.67%` exact Full-FLOP MFU, `220.50 TFLOPS/GPU`, `+2.22%` over the unfused DDP MLP baseline `99,112 tok/s` / `69.14%` Full-FLOP MFU on the same node. Exact Full-FLOP MFU uses the PaLM/Megatron formula `6·N_non_embed + 2·6·N_embed + 25·6·d·L_eff` against A100's `312 TFLOPS` dense BF16 peak.)*
+
 - **Production DDP Trainer ([`scripts/train_zlm_1b.py`](scripts/train_zlm_1b.py)):** Adds `ZeRO-1` rank-sharded `Muon` (`ShardedMuonOptimizer` with balanced parameter sharding, version-safe BF16 cast cache refresh, and cross-world-size canonical checkpoints), double-buffered async pinned-memory CPU prefetching, log-only CUDA synchronization, and asynchronous atomic checkpointing with `4K → 16K` YaRN cooldown support.
 
 ---
@@ -110,7 +118,7 @@ A `Qwen3.5-9B` teacher labels a `600K` stratified sample; a calibrated 4-head [`
 | Artifact | Repository | Key Metrics |
 |---|---|---|
 | **Pretraining Corpus** | [`137N/zlm-turkish-pretrain`](https://huggingface.co/datasets/137N/zlm-turkish-pretrain) | `123,915,654` deduplicated, benchmark-decontaminated, PII-masked, 4-head scored docs (`57.21B` words) from `7` sources incl. `BILGEM-AI` synthetic Math/Stories/Web; `82,099,466` curated docs (`36.82B` words); `600K` `Qwen3.5-9B` teacher split (`CC-BY-SA-4.0`) |
-| **Token Shards & Tokenizer** | [`137N/zlm-tokens-v2`](https://huggingface.co/datasets/137N/zlm-tokens-v2) | `57,337,765,033` contiguous `<u2` (`uint16`) tokens (`45.04B` `train` / `12.23B` `cooldown` / `68.79M` `val`) + `65,536`-vocab Turkish ByteLevel BPE tokenizer (`5.30` UTF-8 bytes/token) |
+| **Token Shards & Tokenizer** | [`137N/zlm-pretrain-tokens`](https://huggingface.co/datasets/137N/zlm-pretrain-tokens) | `57,337,765,033` contiguous `<u2` (`uint16`) tokens (`45.04B` `train` / `12.23B` `cooldown` / `68.79M` `val`) + `65,536`-vocab Turkish ByteLevel BPE tokenizer (`5.30` UTF-8 bytes/token) |
 | **4-Head Corpus Scorer** | [`137N/modernbert-tr-corpus-scorer`](https://huggingface.co/137N/modernbert-tr-corpus-scorer) | Calibrated `ModernBERT-TR` scorer (`Quality` Spearman `0.9371` / MAE `0.1250`, `NSFW` Acc `99.74%` / F1 `95.85%`, `Genre` Acc `93.14%`, `Topic` Acc `91.62%`) |
 
 ---
