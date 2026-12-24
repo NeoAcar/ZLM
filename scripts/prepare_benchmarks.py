@@ -1,4 +1,4 @@
-"""Download and normalize the 18 Turkish evaluation benchmarks for decontamination."""
+"""Download and normalize the 19 Turkish evaluation benchmarks for decontamination."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ BENCHMARKS: tuple[tuple[str, str, str], ...] = (
     ("bilgem-ai_hellaswag-tr", "BILGEM-AI/Hellaswag-TR", "55e4ac26ba6c7cb40161a26a46b8ea170f79948c"),
     ("bilgem-ai_piqa-tr", "BILGEM-AI/PIQA-TR", "2f8e3fe25d25896cc090d14f33f06fb7fbbb08fa"),
     ("bilgem-ai_arc-challenge-tr", "BILGEM-AI/ARC-Challenge-TR", "c861177dbfa6cdd98a84e8d3c5d9a4c939e0ed33"),
+    ("juletxara_turblimp", "juletxara/turblimp", "cce94ca73ac04a0fabd9fbd7a56068261e6348ad"),
 )
 
 IGNORED_KEYS = frozenset(
@@ -64,6 +65,11 @@ IGNORED_KEYS = frozenset(
         "task_type",
         "language",
         "metadata",
+        "linguistic_phenomenon",
+        "good_cue",
+        "bad_cue",
+        "critical_region",
+        "item_id",
     }
 )
 
@@ -148,13 +154,25 @@ def export_benchmark_dir(raw_dir: Path, out_jsonl: Path) -> dict[str, int]:
     files = sorted(
         p
         for p in raw_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() in (".parquet", ".csv", ".json", ".jsonl")
+        if p.is_file()
+        and p.suffix.lower() in (".parquet", ".csv", ".json", ".jsonl")
+        and not any(part.startswith(".") for part in p.relative_to(raw_dir).parts)
     )
     row_count = 0
     string_count = 0
     with out_jsonl.open("w", encoding="utf-8") as handle:
         for path in files:
             for row in _iter_raw_rows(path):
+                sg = row.get("sentence_good")
+                sb = row.get("sentence_bad")
+                if isinstance(sg, str) and isinstance(sb, str):
+                    cg = " ".join(sg.split())
+                    cb = " ".join(sb.split())
+                    if cg and cb and cg != cb:
+                        handle.write(json.dumps({"pair": [cg, cb]}, ensure_ascii=False) + "\n")
+                        row_count += 1
+                        string_count += 2
+                    continue
                 texts = extract_row_texts(row)
                 if texts:
                     handle.write(json.dumps({"texts": texts}, ensure_ascii=False) + "\n")

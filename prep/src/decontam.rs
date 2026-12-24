@@ -13,10 +13,20 @@ use crate::text::tr_lower;
 
 const LONG_NGRAM: usize = 13;
 const SHORT_MIN_NGRAM: usize = 6;
+const PAIR_MIN_NGRAM: usize = 2;
+
+#[derive(Clone, Copy)]
+struct PairEntry {
+    len: usize,
+    full_hash: u64,
+    pair_id: u32,
+    bit: u8,
+}
 
 pub struct DecontamIndex {
     ngrams_13: HashSet<u64>,
     short_ngrams: Vec<(usize, HashSet<u64>)>,
+    pair_by_2gram: HashMap<u64, Vec<PairEntry>>,
     pub source_texts: usize,
 }
 
@@ -26,8 +36,20 @@ impl DecontamIndex {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
+        Self::from_texts_and_pairs(texts, std::iter::empty::<(&str, &str)>())
+    }
+
+    pub fn from_texts_and_pairs<I, S, P, A, B>(texts: I, pairs: P) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+        P: IntoIterator<Item = (A, B)>,
+        A: AsRef<str>,
+        B: AsRef<str>,
+    {
         let mut ngrams_13 = HashSet::new();
         let mut short_map: HashMap<usize, HashSet<u64>> = HashMap::new();
+        let mut pair_by_2gram: HashMap<u64, Vec<PairEntry>> = HashMap::new();
         let mut source_texts = 0usize;
 
         for item in texts {
@@ -47,12 +69,48 @@ impl DecontamIndex {
             }
         }
 
+        let mut next_pair_id: u32 = 0;
+        for (a, b) in pairs {
+            let la = tr_lower(a.as_ref());
+            let lb = tr_lower(b.as_ref());
+            let ta = tokenize_words_from_lower(&la);
+            let tb = tokenize_words_from_lower(&lb);
+            if ta.len() >= PAIR_MIN_NGRAM && tb.len() >= PAIR_MIN_NGRAM {
+                let ha = hash_window(&ta);
+                let hb = hash_window(&tb);
+                if ha != hb {
+                    source_texts += 1;
+                    let pid = next_pair_id;
+                    next_pair_id = next_pair_id.saturating_add(1);
+                    pair_by_2gram
+                        .entry(hash_window(&ta[..PAIR_MIN_NGRAM]))
+                        .or_default()
+                        .push(PairEntry {
+                            len: ta.len(),
+                            full_hash: ha,
+                            pair_id: pid,
+                            bit: 1,
+                        });
+                    pair_by_2gram
+                        .entry(hash_window(&tb[..PAIR_MIN_NGRAM]))
+                        .or_default()
+                        .push(PairEntry {
+                            len: tb.len(),
+                            full_hash: hb,
+                            pair_id: pid,
+                            bit: 2,
+                        });
+                }
+            }
+        }
+
         let mut short_ngrams: Vec<(usize, HashSet<u64>)> = short_map.into_iter().collect();
         short_ngrams.sort_by_key(|(len, _)| *len);
 
         Self {
             ngrams_13,
             short_ngrams,
+            pair_by_2gram,
             source_texts,
         }
     }
@@ -60,15 +118,16 @@ impl DecontamIndex {
     pub fn from_dir(dir: &Path) -> Result<Self> {
         let files = expand_input_files(&[dir.to_path_buf()], &["parquet", "jsonl"])?;
         let mut texts = Vec::new();
+        let mut pairs = Vec::new();
         for path in files {
             let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
             if ext.eq_ignore_ascii_case("jsonl") {
-                collect_jsonl_texts(&path, &mut texts)?;
+                collect_jsonl_texts(&path, &mut texts, &mut pairs)?;
             } else {
                 collect_parquet_texts(&path, &mut texts)?;
             }
         }
-        Ok(Self::from_texts(texts))
+        Ok(Self::from_texts_and_pairs(texts, pairs))
     }
 
     pub fn is_contaminated(&self, doc_text: &str) -> bool {
@@ -86,6 +145,24 @@ impl DecontamIndex {
                 for win in tokens.windows(*len) {
                     if set.contains(&hash_window(win)) {
                         return true;
+                    }
+                }
+            }
+        }
+        if !self.pair_by_2gram.is_empty() && tokens.len() >= PAIR_MIN_NGRAM {
+            let mut seen_masks: HashMap<u32, u8> = HashMap::new();
+            for i in 0..=tokens.len() - PAIR_MIN_NGRAM {
+                if let Some(entries) = self.pair_by_2gram.get(&hash_window(&tokens[i..i + 2])) {
+                    for entry in entries {
+                        if i + entry.len <= tokens.len()
+                            && hash_window(&tokens[i..i + entry.len]) == entry.full_hash
+                        {
+                            let mask = seen_masks.entry(entry.pair_id).or_insert(0);
+                            *mask |= entry.bit;
+                            if *mask == 3 {
+                                return true;
+                            }
+                        }
                     }
                 }
             }
@@ -123,7 +200,11 @@ fn hash_window(words: &[&str]) -> u64 {
     hasher.digest()
 }
 
-fn collect_jsonl_texts(path: &Path, out: &mut Vec<String>) -> Result<()> {
+fn collect_jsonl_texts(
+    path: &Path,
+    out: &mut Vec<String>,
+    pairs: &mut Vec<(String, String)>,
+) -> Result<()> {
     let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     let mut reader = BufReader::new(file);
     let mut line = String::new();
@@ -131,6 +212,13 @@ fn collect_jsonl_texts(path: &Path, out: &mut Vec<String>) -> Result<()> {
         let trimmed = line.trim();
         if !trimmed.is_empty() {
             let val: Value = serde_json::from_str(trimmed)?;
+            if let Some(pair_arr) = val.get("pair").and_then(Value::as_array) {
+                if pair_arr.len() == 2 {
+                    if let (Some(a), Some(b)) = (pair_arr[0].as_str(), pair_arr[1].as_str()) {
+                        pairs.push((a.to_string(), b.to_string()));
+                    }
+                }
+            }
             let mut row_parts = Vec::new();
             collect_json_strings(&val, &mut row_parts);
             if !row_parts.is_empty() {
@@ -154,7 +242,10 @@ fn collect_json_strings(val: &Value, out: &mut Vec<String>) {
             }
         }
         Value::Object(map) => {
-            for v in map.values() {
+            for (k, v) in map {
+                if k == "pair" {
+                    continue;
+                }
                 collect_json_strings(v, out);
             }
         }
@@ -186,4 +277,34 @@ fn collect_parquet_texts(path: &Path, out: &mut Vec<String>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pair_cooccurrence_catches_separated_pairs_without_single_sentence_fp() {
+        let idx = DecontamIndex::from_texts_and_pairs(
+            std::iter::empty::<&str>(),
+            [
+                ("Bu diziye bayılıyoruz.", "Bu diziyi bayılıyoruz."),
+                (
+                    "Ben bu konuda hiçbir şey bilmiyorum.",
+                    "Ben bu konuda hiçbir şey bilmiyorsunuz.",
+                ),
+            ],
+        );
+
+        assert!(!idx.is_contaminated("Akşam arkadaşlarla oturup izledik, bu diziye bayılıyoruz gerçekten."));
+        assert!(!idx.is_contaminated(
+            "Roman karakteri uzun uzun düşündükten sonra ben bu konuda hiçbir şey bilmiyorum dedi."
+        ));
+        assert!(idx.is_contaminated(
+            "{\"sentence_good\": \"Bu diziye bayılıyoruz.\", \"sentence_bad\": \"Bu diziyi bayılıyoruz.\"}"
+        ));
+        assert!(idx.is_contaminated(
+            "Doğru: Ben bu konuda hiçbir şey bilmiyorum. Bozuk: Ben bu konuda hiçbir şey bilmiyorsunuz."
+        ));
+    }
 }

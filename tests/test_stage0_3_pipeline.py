@@ -120,19 +120,66 @@ class Stage0To3PipelineTest(unittest.TestCase):
                 ]
             )
             pq.write_table(parquet_table, raw_bench / "arc.parquet")
+            turblimp_table = pa.Table.from_pylist(
+                [
+                    {
+                        "sentence_good": "Bu diziye bayılıyoruz.",
+                        "sentence_bad": "Bu diziyi bayılıyoruz.",
+                        "linguistic_phenomenon": "argument_structure_transitive",
+                        "good_cue": "diziye",
+                        "bad_cue": "diziyi",
+                        "critical_region": "bayılıyoruz",
+                        "item_id": "10",
+                    },
+                    {
+                        "sentence_good": "Ben bu konuda hiçbir şey bilmiyorum.",
+                        "sentence_bad": "Ben bu konuda hiçbir şey bilmiyorsunuz.",
+                        "linguistic_phenomenon": "subject_agreement",
+                        "good_cue": "bilmiyorum",
+                        "bad_cue": "bilmiyorsunuz",
+                        "critical_region": "bilmiyorum",
+                        "item_id": "11",
+                    },
+                ]
+            )
+            pq.write_table(turblimp_table, raw_bench / "turblimp.parquet")
+            cache_dir = raw_bench / ".cache" / "huggingface" / "trees"
+            cache_dir.mkdir(parents=True)
+            (cache_dir / "tree.json").write_text('{"path": "ignored.parquet"}', encoding="utf-8")
 
             bench_dir = root / "benchmarks"
             out_jsonl = bench_dir / "turkish_eval.jsonl"
             stats = pb.export_benchmark_dir(raw_bench, out_jsonl)
-            self.assertEqual(stats["files"], 2)
-            self.assertEqual(stats["rows"], 2)
+            self.assertEqual(stats["files"], 3)
+            self.assertEqual(stats["rows"], 4)
 
             lines = [json.loads(line) for line in out_jsonl.read_text(encoding="utf-8").splitlines()]
-            joined = " ".join(" ".join(item["texts"]) for item in lines)
+            joined = " ".join(" ".join(item.get("texts", [])) for item in lines)
+            pair_lines = [item["pair"] for item in lines if "pair" in item]
+            self.assertEqual(len(pair_lines), 2)
             self.assertIn("Düzgün bir beşgenin iç açılarının toplamı", joined)
             self.assertIn("Jüpiter gezegeni çok büyüktür", joined)
             self.assertNotIn("https://example.org", joined)
             self.assertNotIn("q-1", joined)
+
+            turblimp_texts = pb.extract_row_texts(
+                {
+                    "sentence_good": "Nobel ödülünü alırken kendimi gerçekten gururlu hissettim.",
+                    "sentence_bad": "Nobel ödülünü alırken kendini gerçekten gururlu hissettim.",
+                    "linguistic_phenomenon": "anaphor_agreement",
+                    "good_cue": "kendimi",
+                    "bad_cue": "kendini",
+                    "critical_region": "hissettim",
+                    "item_id": "2",
+                }
+            )
+            self.assertEqual(
+                turblimp_texts,
+                [
+                    "Nobel ödülünü alırken kendimi gerçekten gururlu hissettim.",
+                    "Nobel ödülünü alırken kendini gerçekten gururlu hissettim.",
+                ],
+            )
 
             raw_docs = root / "raw_docs"
             raw_docs.mkdir()
@@ -145,9 +192,20 @@ class Stage0To3PipelineTest(unittest.TestCase):
                 "İletişim için ali.kaya@gmail.com veya 0532 456 78 90 numarasına ulaşabilirsiniz. "
                 + _turkish_doc("teknoloji", 120, 2)
             )
+            turblimp_pair_leak_doc = (
+                "Doğru örnek: Bu diziye bayılıyoruz. Bozuk dilbilgisi örneği: Bu diziyi bayılıyoruz. "
+                + _turkish_doc("dilbilim", 115, 3)
+            )
+            turblimp_single_clean_doc = (
+                "Akşam arkadaşlarla oturup izledik, bu diziye bayılıyoruz gerçekten. "
+                "Ayrıca ben bu konuda hiçbir şey bilmiyorum diyerek güldü. "
+                + _turkish_doc("sinema", 125, 4)
+            )
             with (raw_docs / "part_0.jsonl").open("w", encoding="utf-8") as handle:
                 handle.write(json.dumps({"id": "d1", "text": contaminated_doc}, ensure_ascii=False) + "\n")
                 handle.write(json.dumps({"id": "d2", "text": clean_pii_doc}, ensure_ascii=False) + "\n")
+                handle.write(json.dumps({"id": "d3", "text": turblimp_pair_leak_doc}, ensure_ascii=False) + "\n")
+                handle.write(json.dumps({"id": "d4", "text": turblimp_single_clean_doc}, ensure_ascii=False) + "\n")
 
             stage1_dir = root / "stage1"
             subprocess.run(
@@ -195,15 +253,18 @@ class Stage0To3PipelineTest(unittest.TestCase):
                 text=True,
             )
             dedup_report = json.loads(res.stdout.strip())
-            self.assertEqual(dedup_report["decontam_dropped"], 1)
-            self.assertEqual(dedup_report["kept_rows"], 1)
+            self.assertEqual(dedup_report["decontam_dropped"], 2)
+            self.assertEqual(dedup_report["kept_rows"], 2)
             self.assertEqual(dedup_report["pii_masked"]["emails"], 1)
             self.assertEqual(dedup_report["pii_masked"]["phones"], 1)
 
             out_rows = pq.read_table(next(clean_dir.glob("part-*.parquet"))).to_pylist()
-            self.assertEqual(len(out_rows), 1)
-            self.assertNotIn("ali.kaya@gmail.com", out_rows[0]["text"])
-            self.assertNotIn("0532 456 78 90", out_rows[0]["text"])
+            self.assertEqual(len(out_rows), 2)
+            joined_out = "\n".join(row["text"] for row in out_rows)
+            self.assertNotIn("ali.kaya@gmail.com", joined_out)
+            self.assertNotIn("0532 456 78 90", joined_out)
+            self.assertIn("bu diziye bayılıyoruz gerçekten", joined_out)
+            self.assertNotIn("Bu diziyi bayılıyoruz", joined_out)
 
     def test_compute_source_targets_and_stratified_sampler(self) -> None:
         avail = {
