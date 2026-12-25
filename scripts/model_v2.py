@@ -1207,4 +1207,14 @@ def build_optimizers_v2(
         weight_decay=adamw_weight_decay,
         fused=raw.embed_tokens.weight.is_cuda,
     )
+
+    # Fused CUDA optimizers (e.g. AdamW(fused=True)) do not bump param._version,
+    # which would freeze version-keyed BF16 cast caches (_CachedCast / get_cached_bf16).
+    def _bump_param_versions(optimizer: torch.optim.Optimizer, *_args: Any, **_kwargs: Any) -> None:
+        for group in optimizer.param_groups:
+            for param in group["params"]:
+                torch.autograd.graph.increment_version(param)
+
+    adamw.register_step_post_hook(_bump_param_versions)
+    muon.register_step_post_hook(_bump_param_versions)
     return muon, adamw

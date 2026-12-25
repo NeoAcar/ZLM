@@ -162,3 +162,53 @@ class TrainingKernelTest(unittest.TestCase):
         new = model._CachedCast.apply(*weights)
         self.assertNotEqual(first.data_ptr(), new.data_ptr())
         torch.testing.assert_close(new, torch.cat(weights).bfloat16(), rtol=0, atol=0)
+
+    def test_fused_adamw_refreshes_cached_cast_and_resume_parity(self):
+        cfg = model.ModelV2Config(
+            vocab_size=512,
+            hidden_size=256,
+            intermediate_size=512,
+            num_layers=2,
+            num_heads=4,
+            num_kv_heads=2,
+            context_length=128,
+            extended_context_length=256,
+            qk_norm=True,
+            gated_attention=True,
+            value_residual=True,
+            mtp_k=1,
+            nope_every_n=2,
+            canon_layers=True,
+        )
+        m = model.ZLMv2(cfg, device="cuda")
+        m.rope.set_phase(False, context_length=128)
+        muon, adamw = model.build_optimizers_v2(m, muon_lr=1e-3, adamw_lr=1e-2)
+        self.assertTrue(adamw.defaults.get("fused", False))
+
+        x = torch.randint(64, 500, (2, 128), device="cuda", dtype=torch.long)
+        y = torch.randint(64, 500, (2, 128), device="cuda", dtype=torch.long)
+
+        v_before = m.embed_tokens.weight._version
+        w0 = model._CachedCast.apply(m.embed_tokens.weight).clone()
+        for _ in range(3):
+            muon.zero_grad(set_to_none=True)
+            adamw.zero_grad(set_to_none=True)
+            with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                loss, _ = m.compute_loss(x, y, include_mtp=True, chunk_tokens=128)
+            loss.backward()
+            muon.step()
+            adamw.step()
+
+        self.assertGreater(m.embed_tokens.weight._version, v_before)
+        w_after = model._CachedCast.apply(m.embed_tokens.weight)
+        torch.testing.assert_close(w_after, m.embed_tokens.weight.bfloat16(), rtol=0, atol=0)
+        self.assertGreater((w_after.float() - w0.float()).abs().max().item(), 1e-3)
+
+        with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            live_loss, _ = m.compute_loss(x, y, include_mtp=True, chunk_tokens=128)
+        m2 = model.ZLMv2(cfg, device="cuda")
+        m2.rope.set_phase(False, context_length=128)
+        m2.load_state_dict({k: v.detach().cpu().clone() for k, v in m.state_dict().items()}, strict=True)
+        with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            reloaded_loss, _ = m2.compute_loss(x, y, include_mtp=True, chunk_tokens=128)
+        torch.testing.assert_close(reloaded_loss, live_loss, rtol=0, atol=0)
