@@ -83,11 +83,11 @@ Starting from a full PyTorch baseline (`FlashAttention-2 2.7.4` + `BF16 autocast
 | `muon_batched` + `ce_pair_inplace` + `canon_deep_opt` (batched Newton-Schulz, in-place CE) | `8` | `22,504` | `1.56×` | `48.03%` | `11,402 ms` | `234.2 ms` | `74.15 GiB` | `0.99994` |
 | **`fused_mlp_v2`** (fused `up_proj+ReLU²` & `down_proj+dReLU²` Triton MLP + all above) | **`8`** | **`22,822`** | **`1.58×`** | **`48.71%`** | **`11,243 ms`** | **`231.9 ms`** | **`74.15 GiB`** | **`0.99986`** |
 
-- **4× A100-SXM4 Pure-Training Throughput & Exact Full-FLOP MFU (`1.24B` total / `1.11B` non-embed, `seq_len=4096`, `global_batch=1,048,576`, `mb=8`, zero validation/checkpoint/HF upload overhead, real Turkish pretraining shards, steady-state window steps 21–25, live varlen `L_eff=1,402.9`):**
+- **4× A100-SXM4 Sustained Production Throughput & Exact Full-FLOP MFU (`1.24B` total / `1.11B` non-embed, `seq_len=4096`, `global_batch=1,048,576`, `mb=8`, real Turkish pretraining shards, `322` pure-training 10-step steady-state windows across `steps 50–3400` / `3.5B` tokens, live varlen document packing; peak window `103,700 tok/s`, `55.34%` `6N` MFU, `71.98%` Full-FLOP MFU):**
 
 | Hardware (`4× A100-SXM4-80GB 500W`) | Total Throughput | Per-GPU Throughput | `6N` MFU | Exact Full-FLOP MFU | Achieved TFLOPS / GPU | Peak VRAM |
 |---|---:|---:|---:|---:|---:|---:|
-| **`fused_mlp_v2` (`4× DDP`)** | **`101,504 tok/s`** | **`25,376 tok/s`** | **`54.16%`** | **`70.77%`** | **`220.80 TFLOPS`** (`883.2` total) | **`75.93 GiB`** |
+| **`fused_mlp_v2` (`4× DDP`)** | **`103,351 tok/s`** | **`25,838 tok/s`** | **`55.15%`** | **`71.73%`** | **`223.80 TFLOPS`** (`895.2` total) | **`75.93 GiB`** |
 
   *(Exact Full-FLOP MFU uses the PaLM/Megatron formula `6·N_non_embed + 2·6·N_embed + 25·6·d·L_eff` against A100's `312 TFLOPS` dense BF16 peak.)*
 
